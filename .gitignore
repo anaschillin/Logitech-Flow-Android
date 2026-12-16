@@ -1,0 +1,45 @@
+# Python and Java build products
+__pycache__/
+*.py[cod]
+*.class
+.venv/
+venv/
+.pytest_cache/
+build/
+dist/
+out/
+test-results.txt
+
+# Personal builds, signing material and local configuration
+*.apk
+*.apks
+*.aab
+*.dex
+*.zip
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.key
+*.pem
+*.crt
+*.der
+*.cer
+.env
+.env.*
+local.properties
+private/
+
+# Device samples and local network diagnostics
+discovery_frames*.json
+*.pcap
+*.pcapng
+*.cap
+*.log
+*.dmp
+
+# Local editors
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
