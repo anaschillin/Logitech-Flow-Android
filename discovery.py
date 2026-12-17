@@ -12,7 +12,7 @@ x=m(EVENT,'run',V,[],5);a=4
 x.get(0,a,ef['state']).get(1,a,ef['message']).get(2,a,ef['finished']).zero('eq',2,'post')
 x.const(2,0).put(2,0,pf['discoveryRunning']).put(2,0,pf['stop'])
 x.get(3,0,pf['handoff']).call('v',GATE,'set',V,[I],[3,2])
-x.label('post').call('v',PSTATE,'result',V,[STR],[0,1]).call('v',PSTATE,'append',V,[STR],[0,1]).ret()
+x.label('post').call('v',PSTATE,'result',V,[STR],[0,1]).ret()
 
 x=m(AW,'pin',BYTE,[],5);a=4
 x.get(0,a,awf['state']).invoke(PSTATE,'readPeer',STR,[],[0],dest=1)
@@ -118,7 +118,7 @@ x.ret()
 
 # Live checks are opt-in, restricted to PC 1, with no DNS lookups.
 x=m(AW,'acceptLive',V,[STR,BYTE,I],12);a=8;ip=9;d=10;n=11
-x.string(0,PC_IP).invoke(STR,'equals',Z,[OBJ],[0,ip],dest=1).zero('eq',1,'end')
+x.get(0,a,awf['pc']).zero('ne',0,'configured').string(0,PC_IP).label('configured').invoke(STR,'equals',Z,[OBJ],[0,ip],dest=1).zero('eq',1,'end')
 increment(x,a,'datagrams',1)
 x.const(1,73).cond('lt',n,1,'end').const(1,4096).cond('ge',n,1,'end')
 x.length(1,d).cond('gt',n,1,'end').const(2,32)
@@ -189,6 +189,7 @@ x.label('host').new(1,HOST).call('d',HOST,'<init>',V,[],[1]).put(a,1,F(HOST,'own
 for field in ('key','identity','selector','stop'):
  x.get(2,a,awf[field]).put(2,1,F(HOST,field,awf[field][2]))
 x.get(2,a,awf['state']).get(3,2,pf['handoff']).put(3,1,F(HOST,'handoff',GATE))
+x.get(3,a,awf['pc']).put(3,1,F(HOST,'targetPC',STR))
 x.get(2,2,pf['hostName']).put(2,1,F(HOST,'hostName',STR))
 x.invoke(HOST,'probe',STR,[],[1],dest=3).go('cleanup')
 x.label('tryend').label('catch').emit('exception',0).string(3,'Check interrupted.')

@@ -572,7 +572,7 @@ public final class NativeDashboard extends LinearLayout {
         entry.setImportantForAutofill(IMPORTANT_FOR_AUTOFILL_NO);
         entry.setFilters(new InputFilter[]{new InputFilter.LengthFilter(limit)});
         entry.setText(profile[index]);entry.setTag("setting"+index);
-        field.addView(entry,new ViewGroup.LayoutParams(MATCH_PARENT,WRAP_CONTENT));
+        field.addView(entry,new LinearLayout.LayoutParams(MATCH_PARENT,WRAP_CONTENT));
         stack(parent,field,13);edits[index]=entry;
     }
     private void buildSettings(){

@@ -81,7 +81,7 @@ class WorkerTests(unittest.TestCase):
             op[0]=='call' and op[2][:2]==(b.SOCK,'send') for op in c.ops)],['sendToPC'])
         self.assertFalse(any(k[0] in ('Landroid/util/Log;','Ljava/io/File;','Ljava/io/FileOutputStream;') for k in b.mm))
         self.assertEqual([k[1] for k,c in b.defs.items() if any(
-            op[0]=='call' and op[2][:2]==(b.EDITOR,'putString') for op in c.ops)],['saveName','writePeer'])
+            op[0]=='call' and op[2][:2]==(b.EDITOR,'putString') for op in c.ops)],['saveName','writePeer','saveProfile'])
         self.assertNotIn('192.0.2.2',b.ss)
         self.assertNotIn('255.255.255.255',b.ss)
         self.assertFalse(any(k[1] in ('connect','joinGroup','sendUrgentData') and k[0].startswith('Ljava/net/') for k in b.mm))
@@ -201,14 +201,17 @@ class WorkerTests(unittest.TestCase):
         self.assertNotIn('SecureAllocator',b.ss)
         self.assertIn('DefaultAllocator',b.ss)
 
-    def test_local_profile_stores_only_name_and_pc_digest(self):
+    def test_private_settings_and_write_only_clipboard(self):
         for k,c in b.defs.items():
             puts=[op for op in c.ops if op[0]=='call' and op[2][:2]==(b.EDITOR,'putString')]
             if puts:
                 self.assertEqual(k[0],b.PSTATE)
-                self.assertIn({'saveName':'name','writePeer':'peerHash'}[k[1]],
+                self.assertIn({'saveName':'name','writePeer':'peerHash','saveProfile':'profile17'}[k[1]],
                               [o[2] for o in c.ops if o[0]=='string'])
-        self.assertFalse(any('ClipboardManager' in t or 'AccessibilityService' in t for t in b.tt))
+        self.assertFalse(any('AccessibilityService' in t for t in b.tt))
+        self.assertEqual({ref[1] for ref in b.mm if ref[0]==b.CLIPS},{'setPrimaryClip'})
+        self.assertEqual({k[1] for k,c in b.defs.items() if any(
+            op[0]=='call' and op[2][0]==b.CLIPS for op in c.ops)},{'output'})
         self.assertIn('InitiateFlowPacket', b.ss)
         self.assertIn('SetCurrentHostPacket', b.ss)
         self.assertNotIn('SetOwnerPacket', b.ss)
@@ -222,10 +225,11 @@ class WorkerTests(unittest.TestCase):
             {'heartbeat','sendDevice'})
 
     def test_disconnect_and_profile_buttons(self):
-        controls=next(c.ops for k,c in b.defs.items() if k[0]==b.A and k[1]=='onClick')
-        self.assertIn(('const',2,74),controls)
-        self.assertIn(('const',2,76),controls)
-        self.assertTrue(any(op[0]=='call' and op[2][:2]==(b.ATOMIC,'set') for op in controls))
+        controls=next(c.ops for k,c in b.defs.items() if k[0]==b.A and k[1]=='command')
+        self.assertIn(('string',2,'stop'),controls)
+        self.assertIn(('string',2,'forget'),controls)
+        stop=next(c.ops for k,c in b.defs.items() if k[:2]==(b.A,'stopFlow'))
+        self.assertTrue(any(op[0]=='call' and op[2][:2]==(b.ATOMIC,'set') for op in stop))
         self.assertTrue(any(op[0]=='call' and op[2][:2]==(b.PSTATE,'writePeer') for op in controls))
 
     def test_fixture_constraints(self):

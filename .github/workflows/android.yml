@@ -33,7 +33,7 @@ jobs:
           gradle-version: '8.9'
       - name: Compile Android UI with synthetic configuration
         if: hashFiles('android/settings.gradle') != ''
-        run: gradle -p android :app:assembleRelease :app:testReleaseUnitTest --no-daemon
+        run: gradle -p android :app:assembleRelease :app:testReleaseUnitTest --no-daemon --stacktrace
       - name: Store rendered test layouts
         if: always() && hashFiles('android/app/build/previews/*.png') != ''
         uses: actions/upload-artifact@v4
@@ -48,3 +48,11 @@ jobs:
           path: android/app/build/outputs/apk/release/*-unsigned.apk
           if-no-files-found: error
           retention-days: 5
+      - name: Verify combined APK using synthetic samples and a temporary key
+        run: |
+          python ci/synthetic_build.py
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose synthetic.apk
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c 4 synthetic.apk
+      - name: Test the combined APK on Android 14
+        if: github.event_name == 'push'
+        run: bash ci/emulator.sh

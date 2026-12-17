@@ -74,11 +74,12 @@ class DirectionTests(unittest.TestCase):
 
     def test_no_pointer_or_keyboard_injection(self):
         names={x[1] for x in b.mm}
-        self.assertFalse(names & {'injectInputEvent','sendKeySync','sendPointerSync','getX','getY','setPointerCapture','setPrimaryClip'})
+        self.assertFalse(names & {'injectInputEvent','sendKeySync','sendPointerSync','getX','getY','setPointerCapture','getPrimaryClip','getPrimaryClipDescription'})
         self.assertTrue({'compareAndSet','dispatchGenericMotionEvent','edgePacket'} <= names)
 
     def test_arm_not_saved(self):
         self.assertNotIn('putBoolean',{x[1] for x in b.mm})
-        handlers=next(c for k,c in b.defs.items() if k[:2]==(b.A,'onClick'))
-        self.assertIn(('const',2,77),handlers.ops)
+        handlers=next(c for k,c in b.defs.items() if k[:2]==(b.A,'command'))
+        self.assertIn(('string',2,'arm'),handlers.ops)
+        self.assertIn(('string',2,'disarm'),handlers.ops)
         self.assertEqual(len([o for o in handlers.ops if o[0]=='call' and o[2][:2]==(b.GATE,'compareAndSet')]),2)

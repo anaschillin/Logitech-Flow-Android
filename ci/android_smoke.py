@@ -1,0 +1,56 @@
+"""Use the disposable CI emulator only. Do not connect to a Bluetooth peer."""
+import re
+import subprocess
+import time
+import xml.etree.ElementTree as ET
+
+
+def adb(*args):
+    return subprocess.check_output(["adb",*args],timeout=35).decode("utf-8","replace")
+
+
+def screen():
+    adb("shell","uiautomator","dump","/sdcard/probe-test.xml")
+    return list(ET.fromstring(adb("exec-out","cat","/sdcard/probe-test.xml")).iter("node"))
+
+
+def find(nodes,label):
+    for node in nodes:
+        if label in (node.get("text"),node.get("content-desc")):
+            return node
+    raise AssertionError("Missing "+label+" in "+str([node.get("text") for node in nodes]))
+
+
+def tap(nodes,label):
+    x1,y1,x2,y2=map(int,re.findall(r"\d+",find(nodes,label).get("bounds")))
+    adb("shell","input","tap",str((x1+x2)//2),str((y1+y2)//2))
+    time.sleep(.6)
+    return screen()
+
+
+def main():
+    adb("install","-g","synthetic.apk")
+    adb("logcat","-c")
+    adb("shell","am","start","-W","-n","org.flowprobe.authprobe/org.flowprobe.MainActivity")
+    time.sleep(2)
+    home=screen()
+    assert find(home,"Arm switching").get("enabled")=="false"
+    find(home,"MX Master 4")
+    find(home,"MX Keys B")
+    journal=tap(home,"Logs")
+    find(journal,"Copy summary")
+    journal=tap(journal,"Copy all")
+    find(journal,"Save .txt")
+    settings=tap(journal,"Settings")
+    find(settings,"Flow profile")
+    flow=tap(settings,"Flow")
+    find(flow,"Arm switching")
+    print("PASS: installed and launched on Android, all four pages, clipboard action and disabled Arm.")
+
+
+if __name__=="__main__":
+    try:
+        main()
+    except Exception:
+        print(adb("logcat","-d","-s","AndroidRuntime:E","art:E")[-4800:])
+        raise

@@ -23,6 +23,7 @@ public class Host {
     AuthWorker owner;
     byte[] key, selector, identity;
     String hostName;
+    String targetPC=PC;
     AtomicBoolean stop;
     SecureRandom rng = new SecureRandom();
 
@@ -183,7 +184,7 @@ public class Host {
         return !stop.get() && (phase>0 || elapsed()-waitStart<180000L);
     }
     boolean allowed(InetAddress addr) {
-        return addr!=null && PC.equals(addr.getHostAddress());
+        return addr!=null && targetPC.equals(addr.getHostAddress());
     }
     void sendToPC(byte[] wire, int port) throws Exception {
         require(allowed(peer) && (port==MAIN || port==DIRECT) && running() && (init>0 || pin!=null));
@@ -464,7 +465,7 @@ public class Host {
     byte[] fingerprint(byte[] name) throws Exception {
         MessageDigest d=MessageDigest.getInstance("SHA-256");
         d.update(selector);
-        d.update(PC.getBytes("US-ASCII"));
+        d.update(targetPC.getBytes("US-ASCII"));
         return d.digest(name);
     }
     boolean correctPC(byte[] name) throws Exception {
@@ -523,7 +524,16 @@ public class Host {
     int peerEnabled, tabletEnabled, globalIgnored, unknownDevice;
     long armSince=-1, ackAt=-1, lastSwitch=-1;
     String handoffInfo="Waiting for a confirmed layout";
-    String edgeHint="";
+    String edgeHint="", ignoredType="None";
+    // Label only recognised headers. Never turn arbitrary peer bytes into a string.
+    String diagnosticType(byte[] type) throws Exception {
+        if(equalsText(type,"GlobalDataPacket")) return "GlobalDataPacket";
+        if(equalsText(type,CURRENT)) return "SetCurrentHostPacket";
+        if(equalsText(type,"DeviceDisconnectPacket")) return "Device disconnect";
+        if(equalsText(type,"HostStatusPacket")) return "Host status";
+        if(equalsText(type,"HeartbeatPacket")) return "HeartbeatPacket";
+        return "Unknown";
+    }
     String orientationLabel(byte[] value) throws Exception {
         if(equalsText(value,"horizontal")) return "Horizontal";
         if(equalsText(value,"vertical")) return "Vertical";
@@ -825,6 +835,7 @@ public class Host {
         firstPart=size(envelope);
         parts=size(envelope);
         if(firstPart!=1 || parts!=1) {
+            ignoredType="Multipart";
             ignored++;
             return; // External file and clipboard streams are never assembled.
         }
@@ -867,6 +878,7 @@ public class Host {
             wipe(contents.array());
         } else {
             innerKind=3;
+            ignoredType=diagnosticType(name);
             unknownDevice++;
             ignored++;
         }
@@ -908,6 +920,7 @@ public class Host {
             wipe(content.array());
         } else {
             // Never process global payloads or claim clipboard ownership.
+            ignoredType=diagnosticType(type);
             if(equalsText(type,"GlobalDataPacket")) globalIgnored++;
             ignored++;
         }
@@ -1104,6 +1117,7 @@ public class Host {
             +"\nHeartbeat in="+heartbeatRx+"  out="+heartbeatTx+"  Conflicts="+conflicts
             +"  Skipped="+skipped+"  Ignored="+ignored
             +"\nGlobal ignored="+globalIgnored+"  Other device="+unknownDevice
+            +"\nIgnored type="+ignoredType
             +"\nTCP="+tcp+"  ClientHello="+hello+"  ServerHello="+reply
             +"  Promote="+promote+"  Session="+session
             +"\nUDP="+udp+"  verified="+valid+"  rejected="+rejected
@@ -1129,7 +1143,7 @@ public class Host {
         lastPing=-1;
         require(hostName.matches("[a-zA-Z0-9][a-zA-Z0-9-]{0,23}"));
         require(key.length==32 && selector.length==32 && identity.length==8);
-        peer=InetAddress.getByName(PC);
+        peer=InetAddress.getByName(targetPC);
         require(allowed(peer));
         stage="Binding UDP 59870";
         main=new DatagramSocket(MAIN);

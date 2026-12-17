@@ -141,11 +141,13 @@ class VM:
                 elif typ==b.SYS and func=='arraycopy':
                     v[2][v[3]:v[3]+v[4]]=v[0][v[1]:v[1]+v[4]]
                 elif typ==b.D:
-                    if func in ('makeSelector','validateMouse','rememberIdentity','identityReply','authReply','readIdentity','number'):result=self.run(func,*v)
+                    if func in ('channel','canSwitch','makeSelector','validateMouse','rememberIdentity','identityReply','authReply','readIdentity','number'):result=self.run(func,*v)
                     elif func in ('status','append','fail'):v[0].messages.append(v[1])
                     elif func=='submit':v[0].requests.append(tuple(v[1][:4]))
                     elif func=='writeFailed':v[0].messages.append('failed')
-                    elif func=='send':v[0].requests.append(tuple(v[1:]))
+                    elif func=='send':
+                        v[0].requests.append(tuple(v[1:]))
+                        if v[2]==0x1b:v[0].fields[b.f['writing']]=1
                     elif func=='beginAuthScan':v[0].copied=bytes(v[1])
                     elif func=='clearAuth':v[0].fields[b.f['authStage']]=0
                     else:raise AssertionError(func)
@@ -197,8 +199,10 @@ class AuthTests(unittest.TestCase):
         self.assertEqual(self.owner.requests,[(6,14,0,0),(6,30,0,0)])
         self.vm.run('authReply',self.owner,second)
         self.assertEqual(self.owner.copied,self.secret)
-    def test_switch_disabled_and_no_raw_dump(self):
-        self.assertFalse(any(k[1] in {'canSwitch','switchHost','switchLinked'} for k in b.defs))
+    def test_only_manual_action_switches_and_no_raw_dump(self):
+        senders={k[:2] for k,c in b.defs.items() if any(
+            op[0]=='call' and op[2][:2]==(b.D,'switchHost') for op in c.ops)}
+        self.assertEqual(senders,{(b.A,'manual')})
         for key,method in b.defs.items():
             if key[0]==b.D and key[1]=='received':
                 self.assertFalse(any(o[0]=='call' and o[2][:2]==(b.ARR,'toString') for o in method.ops))
