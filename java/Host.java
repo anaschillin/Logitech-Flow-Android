@@ -525,6 +525,7 @@ public class Host {
     long armSince=-1, ackAt=-1, lastSwitch=-1;
     String handoffInfo="Waiting for a confirmed layout";
     String edgeHint="", ignoredType="None";
+    byte[] confirmedOrientation;
     // Label only recognised headers. Never turn arbitrary peer bytes into a string.
     String diagnosticType(byte[] type) throws Exception {
         if(equalsText(type,"GlobalDataPacket")) return "GlobalDataPacket";
@@ -762,10 +763,11 @@ public class Host {
             skipped++;
             return null;
         }
-        if(handoff.get()==2 && (row!=position || ctrl!=options[1] || flowOn!=options[0] || linked!=options[5] ||
+        if(handoff.get()==2 && (!Arrays.equals(confirmedOrientation,orientation) || row!=position || ctrl!=options[1] || flowOn!=options[0] || linked!=options[5] ||
                 targetKeyboard!=keyboardTarget || pcPosition!=pcIndex || tabletEnabled!=tabletActive)) {
             disarm("Layout changed. Tap Arm again.");
         }
+        confirmedOrientation=orientation;
         row=position;
         pcPosition=pcIndex;
         peerEnabled=pcActive;
@@ -1032,6 +1034,7 @@ public class Host {
         disarm("Handoff off. A new connection needs a new tap.");
         lastSwitch=-1;
         edgeHint="";
+        confirmedOrientation=null;
         wipe(working);
         wipe(nested);
         wipe(guid);

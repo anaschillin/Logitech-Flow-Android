@@ -1,5 +1,6 @@
 """Drive the actual generated switch guard with synthetic GATT state."""
 import unittest
+from types import SimpleNamespace
 import build as b
 from test_auth_probe import Fake, VM
 
@@ -57,3 +58,36 @@ class SwitchTests(unittest.TestCase):
         run=next(c.ops for k,c in b.defs.items() if k[:2]==(b.AW,'run'))
         self.assertTrue(any(o[0]=='field' and o[-1]==b.awf['pc'] for o in live))
         self.assertTrue(any(o[0]=='field' and o[-1][:2]==(b.HOST,'targetPC') for o in run))
+
+
+    def manual(self, role, target, gate=0, busy=0, **keyboard):
+        self.mouse=self.device()
+        self.keys=self.device(isKeys=1,**keyboard)
+        self.gate=SimpleNamespace(value=gate)
+        self.events=Fake()
+        state=Fake({b.pf['session']:self.mouse, b.pf['keyboard']:self.keys,
+                    b.pf['handoff']:self.gate,b.pf['authBusy']:busy,b.pf['dashboard']:self.events})
+        return self.vm.run('manual',Fake({b.af['state']:state}),role,target)
+
+    def test_linked_preflight_both_or_neither(self):
+        self.manual(3,1,ready=0)
+        self.assertFalse(self.mouse.requests or self.keys.requests)
+        self.manual(3,1,gate=2)
+        self.assertEqual(self.gate.value,1)
+        self.assertEqual(self.mouse.requests,[(14,27,1,0)])
+        self.assertEqual(self.keys.requests,self.mouse.requests)
+        self.assertEqual(self.events.messages,['Switch both to channel 2'])
+
+    def test_individual_operation_is_independent(self):
+        self.manual(1,0,ready=0)
+        self.assertFalse(self.keys.requests)
+        self.assertEqual(self.mouse.requests,[(14,27,0,0)])
+        self.manual(2,1)
+        self.assertFalse(self.mouse.requests)
+        self.assertEqual(self.keys.requests,[(14,27,1,0)])
+
+    def test_no_manual_command_during_read_or_active_transfer(self):
+        for gate,busy in ((0,1),(3,0),(4,0),(5,0)):
+            self.manual(3,0,gate,busy)
+            self.assertFalse(self.mouse.requests or self.keys.requests)
+            self.assertFalse(self.events.messages)

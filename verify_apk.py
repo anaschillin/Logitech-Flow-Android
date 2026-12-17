@@ -64,7 +64,7 @@ for part in (raw[:start],raw[cd:e],end):
         chunks.append(h.sha256(b"\xa5"+s.pack("<I",len(data))+data).digest())
 assert digest==h.sha256(b"\x5a"+s.pack("<I",len(chunks))+b"".join(chunks)).digest()
 print("PASS: ZIP integrity, manifest presence/length, DEX hashes and APK v2 signature/content digest.")
-print("No Android runtime verifier or hardware test was available.")
+print("This check covers the package. Runtime and hardware tests are separate.")
 
 # Additional package-identity and embedded sample checks for this release.
 def parse_manifest(data):

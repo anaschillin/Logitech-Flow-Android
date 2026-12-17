@@ -35,7 +35,7 @@ def signed(v, bits):
 
 class VM:
     def run(self, name, owner, *args):
-        method = next(m for k,m in b.defs.items() if k[0] in (b.D,b.AW) and k[1]==name)
+        method = next(m for k,m in b.defs.items() if k[0] in ((b.A,) if name=='manual' else (b.D,b.AW)) and k[1]==name)
         regs=[0]*method.regs
         regs[method.regs-method.ins:]=[owner,*args]
         ops=method.ops
@@ -96,6 +96,16 @@ class VM:
                     elif func=='getInt':result=struct.unpack_from('>i',v[0].data,v[1])[0]
                     elif func=='array':result=v[0].data
                     else:raise AssertionError(func)
+                elif typ==b.A and func=='allowed':result=True
+                elif typ==b.GATE:
+                    if func=='get':result=v[0].value
+                    elif func=='compareAndSet':
+                        result=(v[0].value==v[1])
+                        if result:v[0].value=v[2]
+                    else:raise AssertionError(func)
+                elif typ==b.DASH and func=='append':v[0].messages.append(v[1])
+                elif typ==b.STR and func=='concat':result=v[0]+v[1]
+                elif typ==b.INT and func=='toString':result=str(v[0])
                 elif typ==b.STR and func=='getBytes':result=bytearray(v[0].encode(v[1]))
                 elif typ==b.STR and func=='equals': result=v[0]==v[1]
                 elif typ==b.B64 and func=='decode': result=bytearray(base64.b64decode(v[0],validate=True))
@@ -141,7 +151,7 @@ class VM:
                 elif typ==b.SYS and func=='arraycopy':
                     v[2][v[3]:v[3]+v[4]]=v[0][v[1]:v[1]+v[4]]
                 elif typ==b.D:
-                    if func in ('channel','canSwitch','makeSelector','validateMouse','rememberIdentity','identityReply','authReply','readIdentity','number'):result=self.run(func,*v)
+                    if func in ('channel','canSwitch','switchHost','makeSelector','validateMouse','rememberIdentity','identityReply','authReply','readIdentity','number'):result=self.run(func,*v)
                     elif func in ('status','append','fail'):v[0].messages.append(v[1])
                     elif func=='submit':v[0].requests.append(tuple(v[1][:4]))
                     elif func=='writeFailed':v[0].messages.append('failed')

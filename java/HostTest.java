@@ -559,6 +559,17 @@ public class HostTest {
         byte[] conflict=layout(0,91,"OtherTablet",false);
         emit(h,out,inner("SettingsPacket",conflict));emit(h,out,crossing(0,0x3f000000));
         assert h.handoff.get()==0 && h.edgeAck==0 && out.size()==0;
+        Clock turned=listed();
+        arm(turned);
+        emit(turned,out,inner("SettingsPacket",layout(0,91,TABLET,false)));
+        assert turned.handoff.get()==2;
+        byte[] before=layout(0,92,TABLET,false);
+        byte[] updated=cat(Arrays.copyOfRange(before,0,16),str("vertical"),
+                Arrays.copyOfRange(before,16+str("horizontal").length,before.length));
+        emit(turned,out,inner("SettingsPacket",updated));out.reset();
+        assert turned.handoff.get()==1 && turned.armSince==-1;
+        emit(turned,out,crossing(1,0x3f000000));
+        assert turned.edgeAck==0 && out.size()==0;
         Clock fresh=ready();
         emit(fresh,out,connect());out.reset();
         emit(fresh,out,inner("SettingsPacket",layout(0,91,"",false)));out.reset();

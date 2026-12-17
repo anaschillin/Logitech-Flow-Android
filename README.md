@@ -1,73 +1,78 @@
-# Logitech-Flow-Android
+# Flow Probe for Android
 
-Flow Probe is an experimental Android client for Logitech Flow on Windows. It lets a tablet respond to a Windows PC running Logi Options+ on the same local network.
+Flow Probe is an experimental Android client for an MX Master 4 and MX Keys B. It combines manual Easy-Switch over Bluetooth with a one-PC Logitech Flow experiment. This independent project is unaffiliated with Logitech.
 
-**v0.16 tests one mouse handoff from the Windows PC to Android.** The PC must have listed the tablet in its Flow layout. Tap **Arm PC 1 to tablet** on the touchscreen to enable a single crossing for 60 seconds. The app starts each connection with handoff disabled.
+## Using v0.17
 
-| Feature | Evidence |
-| --- | --- |
-| MX Master 4 identification, discovery and encrypted connection | Tested with a Galaxy Tab S8 Ultra and Windows Options+ 3.0.1033036 |
-| Registration and keepalive | The v0.15 device log shows the PC listed the tablet and 67 heartbeat replies were sent |
-| Connection recovery | Four drops and four recoveries in the same run. The supplied excerpt shows 452 seconds confirmed |
-| Windows-to-Android handoff | v0.16 passed synthetic and loopback tests. The physical move still needs verification |
-| Android-to-Windows edge trigger, direct keyboard control and clipboard sharing | Outside this build |
+**Home** has a card for each peripheral, a **Switch both** toggle and a persistent **Arm switching** button. An update signed with the same certificate keeps the existing tablet name and remembered PC. Use the tablet touchscreen when testing a switch.
 
-The Android client can reply only to a verified request from the one configured PC for this paired mouse. It always identifies its own channel, button 3. Options+ on the source PC handles the physical switch. An existing Windows keyboard link can move the keyboard too. Disable Link Keyboard in Options+ for an isolated mouse test. Use Easy-Switch button 1 to return to the PC.
+| Channel | Default label | Role |
+| --- | --- | --- |
+| 1 | Personal PC | Windows computer running Options+ |
+| 2 | Work PC | Manual Bluetooth switch destination |
+| 3 | Tablet | Android destination for an incoming Flow request |
 
-## Run the tests
+- **Manual switching** works without a Flow session. Pair in Android first. Connect each device on its card and tap a channel that is already paired. The current channel is highlighted only when the device reports it. A request can disconnect the device immediately. Press its physical Easy-Switch button to return to the tablet, then reconnect. Android cannot command an absent Bluetooth device.
+- **Switch both** checks both devices before sending separate requests. A partial switch is possible. Confirm the result on the device LEDs.
+- **Flow** shows the PC layout and session counters. With the mouse on channel 3, connect to Flow and wait for the listening status. Switch the mouse to channel 1 and open Flow on the PC. Once the layout is confirmed and compatible, tap **Arm switching**. Cross the shared edge within 60 seconds. Tap **Disarm** to cancel. Registration and heartbeat replies have been observed on hardware. A physical PC-to-tablet edge handoff remains experimental.
+- **Logs** keeps a bounded, timestamped event history and one current snapshot. Use **Copy logs** on Home or **Copy all** on Logs for a full report. **Copy summary** includes session and crossing counts. Share or save a UTF-8 text file using the Android picker. The app stops its Flow session when sent to the background. Copying works without leaving the app.
+- **Settings** saves the private PC address, tablet name, channel labels, exact Android paired names and appearance. Disconnect before saving changes. Forget the local PC fingerprint before changing an established PC address or tablet name.
 
-Use Python 3.10 or newer and JDK 21 with `java` on the path. Run these commands from the repository root. The examples use the Windows `python` command. On systems where it is named `python3`, use that command instead.
+See [Testing with Windows](TESTING.md) for steps and the diagnostic counter guide.
 
-```shell
+## Building and testing
+
+The app uses the [Material Components for Android](https://github.com/material-components/material-components-android) library with a Material 3 DayNight theme. Gradle compiles the UI and Android resources. The local Python builder appends the protocol and device-specific bytecode and signs the complete package. **The unsigned Gradle output is an intermediate build.** It lacks the application and activity until the Python step.
+
+Use Python 3.10+, a JDK 21 installation, Gradle 8.9, Android SDK 35 and Android build tools 35.0.0. Set ANDROID_HOME to the SDK directory. The target device needs Android 12 or newer.
+
+~~~shell
 python -m pip install -r requirements.txt
 python -m unittest -v
-```
+gradle -p android :app:assembleRelease :app:testReleaseUnitTest
+~~~
 
-The tests use synthetic device data and local loopback sockets. They require no mouse, Android device, Windows settings or private packet samples.
+The tests use synthetic credentials, simulated timing and loopback sockets. The UI tests exercise the real Android views with synthetic display state. Run the following on a development machine to verify the full packaging pipeline with disposable test data.
 
-## Build a personal APK
+~~~shell
+python ci/synthetic_build.py
+~~~
 
-This is a development snapshot of the single-PC build. It still requires a private sample set from the v0.12 personal-PC check. That check and its captured data are excluded from this repository. Without an existing sample set you can run the tests above, but you cannot build a personalised APK from this checkout alone.
+Do not install a synthetic build over a personal installation. It has a temporary certificate and cannot identify your mouse.
 
-| Local setting | Purpose |
-| --- | --- |
-| `FLOW_PC_IP` | Required private IPv4 address of your own Windows PC on Easy-Switch channel 1 |
-| `FLOW_SAMPLES` | Path to a JSON array of 18 base64-encoded encrypted discovery frames from that PC and mouse. Defaults to `discovery_frames.json` beside the builder |
-| `FLOW_SIGNING_KEY` | Path to your private development signing key. The builder generates a key and matching certificate if needed |
+### Personal build
 
-In PowerShell, replace the sample address and paths with your own values. Use an existing private directory outside the checkout.
+Use your existing local sample file from the v0.12 personal-PC check. Sample collection and real captures are excluded from the repository. The file contains 18 encrypted discovery frames for the paired mouse and PC. Set the following values in the same terminal. The address is an example. Keep the signing key and matching certificate together outside the repository.
 
-```powershell
+~~~powershell
 $env:FLOW_PC_IP = "192.168.42.23"
 $env:FLOW_SAMPLES = "$HOME\FlowPrivate\discovery_frames.json"
 $env:FLOW_SIGNING_KEY = "$HOME\FlowPrivate\debug-key.pem"
-python build.py local-registration.apk
-python verify_apk.py local-registration.apk $env:FLOW_SAMPLES
-```
+python build.py Flow-Probe-v0.17.apk
+python verify_apk.py Flow-Probe-v0.17.apk $env:FLOW_SAMPLES
+~~~
 
-The builder uses the same configured address in the Android interface, passive listener and active Java client. It substitutes the address in a temporary source copy, leaving the checkout unchanged. Keep the private key and its matching certificate together for updates. Android requires the same signing certificate to update an installed copy.
+By default the builder uses the release output under the local Android module. Set FLOW_UI_APK to the path to an unsigned UI package built from this revision if Gradle ran on a different machine. Build only from trusted source. The builder can create a development key for first installation. Reuse the original key and certificate to update an installation.
 
-## Try the client
+## Data handling
 
-Use a mouse already paired to the Windows PC on channel 1 and the Android tablet on channel 3. Open Flow Probe on channel 3, tap **Connect to PC 1**, then wait for **Listening** before switching the mouse to channel 1. Open the Flow page in Options+ and keep Flow Probe visible.
+Keep personalised APKs private. They include the configured PC address, encrypted sample envelopes and a digest of the device selector. The key used to sign the app stays outside the package. The app uses Bluetooth and local networking. The network worker accepts a single configured PC. It never initiates outbound TCP, scans a subnet, handles clipboard transfers or injects input. Android clipboard access is write-only for user-selected diagnostic copying.
 
-See [Testing Flow Probe with Windows](TESTING.md) for the edge test, the 30-minute stability check and troubleshooting.
+The app retains settings and the remembered peer fingerprint in private preferences. It does not save the hardware authentication secret or packet payloads in diagnostics. A scroll filter affects the visible list only. Clearing the event history preserves live session counters. Sharing and saving are explicit user actions.
 
-## Privacy
+## Source guide
 
-The app uses Bluetooth and local networking. Active mode is opt-in and restricted to one configured PC. Android stores the tablet name and a PC identity fingerprint. Each new run reads the paired mouse again. The APK contains device-specific encrypted samples and a selector digest. Keep APKs, captures, diagnostic logs, Windows settings and signing files private.
-
-## Source map
-
-| File | Role |
+| Path | Purpose |
 | --- | --- |
-| `java/Host.java` | Discovery, registration, layout, one-shot handoff and session management |
-| `screen.py`, `bluetooth.py`, `auth_probe.py`, `discovery.py` | Android interface, Bluetooth and worker code |
-| `build.py`, `jvm.py`, `java/ReadClass.java` | Offline APK builder and Java-to-DEX translation for the subset used here |
-| `verify_apk.py`, `verify_dex.py` | Package, signing and bytecode structure checks |
-| `test_*.py`, `java/HostTest.java` | Python tests and simulated PC |
-| `java/AuthWorker.java` | Desktop test double, excluded from the APK |
+| android/app | Native Material 3 UI, icons and Android view tests |
+| java/Host.java | Discovery, layout, heartbeat and one-shot reply |
+| java/Dashboard.java | Profile validation, redaction and compact event journal |
+| screen.py, exports.py | Android lifecycle, UI state, command routing and local export |
+| bluetooth.py, manual.py | Independent Bluetooth connections and manual controls |
+| auth_probe.py, discovery.py | Paired-mouse verification and worker |
+| build.py, jvm.py, java/ReadClass.java | Local compiler, DEX assembly and APK packaging |
+| ci | Synthetic package and disposable emulator tests |
 
 ## References
 
-Reference material includes Options+ 3.0.1033036, [community packet notes](https://github.com/freakstatic/logi-flow-protocol-re/blob/main/docs/packet-reference.md), [thekogans serialization](https://github.com/thekogans/util/blob/master/src/SizeT.cpp) and [thekogans key exchange](https://github.com/thekogans/crypto/blob/master/src/DHEKeyExchange.cpp). This project is unaffiliated with Logitech.
+The protocol experiment used Options+ 3.0.1033036, [community packet notes](https://github.com/freakstatic/logi-flow-protocol-re/blob/main/docs/packet-reference.md), [thekogans serialization](https://github.com/thekogans/util/blob/master/src/SizeT.cpp) and [thekogans key exchange](https://github.com/thekogans/crypto/blob/master/src/DHEKeyExchange.cpp).

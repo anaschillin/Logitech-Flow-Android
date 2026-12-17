@@ -1,13 +1,28 @@
-# Testing Flow Probe with Windows
+# Testing Flow Probe v0.17
 
-1. Confirm that the Windows PC on channel 1 still uses the address configured at build time. Use a trusted home network. Close any other Flow Probe listener on the tablet. Keep other computers out of this test.
+## Manual switching
+
+1. Start with Flow disconnected. Put the mouse and keyboard on the tablet channel and open **Home**. Connect each device separately. If a name does not match, enter its exact Bluetooth name in **Settings**.
+2. With **Switch both** off, tap channel 1 on the mouse card. Check the LED and verify that the keyboard stays on the tablet. Use the mouse’s physical channel button to return. Reconnect.
+3. Repeat with channel 2 on the keyboard. Confirm that the mouse stays on the tablet. The tablet cannot switch back a device that is away on Bluetooth.
+4. With both cards connected, enable **Switch both** and tap an available channel. Check both LEDs. Two independent Bluetooth requests may complete differently. Disable **Switch both** again for the edge test.
+
+## Test the incoming edge
+
+1. Confirm that the Windows PC on channel 1 still uses the address shown in Settings. Use a trusted home network. Close any other Flow Probe listener on the tablet. Keep other computers out of this test.
 2. Install your signed APK. An in-place update requires the same signing certificate as the installed version. Keep the existing tablet name so Options+ can recognise the same entry.
-3. With the mouse awake on tablet channel **3**, allow Nearby devices if asked. Tap **Reconnect mouse** if needed. Wait for **Ready on channel 3**. You can leave the keyboard where it is.
-4. Tap **Connect to PC 1**. Wait for **Listening**. Switch the mouse to channel **1**, then open the mouse's Flow page on your personal PC. If necessary, use its usual search for another computer. A Bluetooth disconnect at this point is expected.
-5. Wait for **PC layout includes this tablet**. In Windows Options+, place the tablet tile directly next to the PC 1 tile. Make sure they share an edge, with no third screen between them. For an isolated mouse test, turn off **Link Keyboard** in Options+ if it is enabled. The PC determines whether a linked keyboard follows the mouse.
-6. On the tablet, tap **Arm PC 1 to tablet** with your finger. Keep Flow Probe visible and focused. You can cancel by tapping the button again. If the button is unavailable, read the first status lines for a disabled screen, a channel conflict or an unconfirmed layout.
+3. With the mouse awake on tablet channel **3**, allow Nearby devices if asked. Use the mouse card to connect or reconnect. Wait for **Connected · Channel 3**. You can leave the keyboard where it is.
+4. Tap **Connect Flow** or **Reconnect Flow**. Wait for **Listening for PC**. Switch the mouse to channel **1**, then open the mouse's Flow page on your personal PC. If necessary, use its usual search for another computer. A Bluetooth disconnect at this point is expected.
+5. Wait for **Ready to arm**. In Windows Options+, place the tablet tile directly next to the PC 1 tile. Make sure they share an edge, with no third screen between them. For an isolated mouse test, turn off **Link Keyboard** in Options+ if it is enabled. The PC determines whether a linked keyboard follows the mouse.
+6. On the tablet, tap **Arm switching** with your finger. Keep Flow Probe visible and focused. You can cancel by tapping the button again. If the button is unavailable, read the first status lines for a disabled screen, a channel conflict or an unconfirmed layout.
 7. Within 60 seconds, move the pointer on PC 1 through the middle of the edge facing the tablet. Hold Ctrl while crossing if Options+ uses that mode. Avoid the corners for this test. Keep moving the mouse over the open Flow Probe app on the tablet for a few seconds.
 8. Check that the pointer now moves on the tablet and note the physical mouse channel. The app does not reposition the Android pointer. Return to the PC with the mouse's Easy-Switch button 1. Tap Arm again before another test. Wait at least 10 seconds between accepted crossings.
+
+## Capture a diagnostic report
+
+After one attempted crossing, tap **Copy logs** on Home. Paste the report and include the physical channel shown on the mouse. The **Logs** screen has **Copy summary**, a text export, the Android share sheet and filters for Flow, Bluetooth, switching and errors. Swipe the filters sideways on a narrow screen. Tap **Pause scroll** before reading earlier entries. **Clear** removes event history while keeping the current session status.
+
+Use **Latest status** to see one complete counter block. Scheduled screen updates with unchanged counters do not create a new copy of the block.
 
 ## Read the edge counters
 
@@ -27,16 +42,16 @@ The gate closes after an accepted request, timeout, cancellation or disconnect. 
 
 ## Optional stability check
 
-Leave the two devices awake and connected until Flow Probe displays **30 min confirmed on one connection**. The timer advances with authenticated PC traffic and never adds separate connections together. If you report a problem, share the counter block, any last issue, and what happened to the pointer. No captures, keys or Windows settings files are needed.
+Leave the two devices awake and connected until Flow Probe displays **30 min confirmed on one connection**. The timer advances with authenticated PC traffic and never adds separate connections together. Use **Copy summary** to include counters and the last issue. Report what happened to the pointer. No captures, keys or Windows settings files are needed.
 
 Do not reset Windows Flow, remove a receiver, change pairings or install anything on the other computer. If Options+ offers only a reset or an existing host would have to be removed, stop the test.
 
 ## Disconnect and resume
 
-- **Disconnect** ends this run. Closing or leaving the screen also stops active mode. Android configuration changes such as a hardware keyboard change keep the worker alive.
+- **Disconnect** ends this run. Putting the app in the background stops active mode. Switching between in-app pages keeps it running. Android configuration changes such as a hardware keyboard change keep the worker alive.
 - A dropped session returns to listening for up to three minutes and uses a new handshake. Reopen Flow search on PC 1 if needed. The app pauses after five unsuccessful connections. For a remembered PC it can reopen the ports after a temporary socket failure, up to three times.
-- After restarting the app, put the mouse back on **3**, wait for the ready message and tap **Reconnect to PC 1**. Switch the mouse to **1** when listening. The name and a PC identity fingerprint persist. The app reads the mouse again for each new run. There is no unattended login, background service or on-boot listener.
-- **Forget PC 1 on this tablet** requires a second tap while disconnected. It clears the saved fingerprint and unlocks the name. It leaves Windows settings and Bluetooth pairings intact. The tablet name remains until edited.
+- After restarting the app, put the mouse back on **3**, wait for the ready message and tap **Reconnect Flow**. Switch the mouse to **1** when listening. The name and a PC identity fingerprint persist. The app reads the mouse again for each new run. There is no unattended login, background service or on-boot listener.
+- **Forget saved PC** requires a second tap while disconnected. It clears the saved fingerprint and unlocks the name. It leaves Windows settings and Bluetooth pairings intact. The tablet name remains until edited.
 
 ## Reading the results
 
@@ -57,8 +72,8 @@ If the PC shows the tablet but **Listed** stays at zero, try moving its tile onc
 
 ## Scope and privacy
 
-Registration is opt-in and limited to the configured personal PC and the verified mouse. Windows controls its saved Flow layout. The tablet proposes its own name only for an empty channel 3 row. It preserves existing PC rows, the keyboard map, ordering and PC preferences. A conflicting name or removal marker prevents an update. Only the one-shot PC-to-tablet reply is implemented. The app does not issue direct Bluetooth channel changes or handle clipboard, file transfer or input injection. It cannot enforce settings or behaviour on Windows.
+Registration is opt-in and limited to the configured personal PC and the verified mouse. Windows controls its saved Flow layout. The tablet proposes its own name only for an empty channel 3 row. It preserves existing PC rows, the keyboard map, ordering and PC preferences. A conflicting name or removal marker prevents an update. Only the one-shot PC-to-tablet reply is implemented. The manual controls are independent Bluetooth requests. The Flow session never transfers the clipboard or files and never injects input. It cannot enforce settings or behaviour on Windows.
 
-The Android app uses only BLUETOOTH_CONNECT and INTERNET. The passive listener and offline packet test remain available. Active discovery uses directed replies on UDP 59870 and 59871. The TCP listener on 59869 checks the source before reading application data. Connections from other addresses are closed. No outbound TCP connection or LAN-wide discovery broadcast is initiated. The IP filter and stored fingerprint help restrict matching. The fingerprint is derived from a host name, mouse selector and IP and is not an independent proof of PC identity.
+The app requests BLUETOOTH_CONNECT and INTERNET. AndroidX also declares a package-private receiver permission. The passive listener and offline packet test remain available. Active discovery uses directed replies on UDP 59870 and 59871. The TCP listener on 59869 checks the source before reading application data. Connections from other addresses are closed. No outbound TCP connection or LAN-wide discovery broadcast is initiated. The IP filter and stored fingerprint help restrict matching. The fingerprint is derived from a host name, mouse selector and IP and is not an independent proof of PC identity.
 
-The app keeps its diagnostic text in process memory. It stores the local tablet name and a fingerprint after receiving compatible PC settings. It clears the main session and key buffers on exit. Crypto providers and the Android runtime can retain internal copies. Keep the APK private because it includes 18 encrypted sample envelopes from the personal PC and a digest of the mouse selector.
+The event journal stays in process memory until you copy, share or export it. It stores local profile settings and a peer fingerprint after receiving compatible PC settings. It clears the main session and key buffers on exit. Crypto providers and the Android runtime can retain internal copies. Keep the APK private because it includes 18 encrypted sample envelopes from the personal PC and a digest of the mouse selector.

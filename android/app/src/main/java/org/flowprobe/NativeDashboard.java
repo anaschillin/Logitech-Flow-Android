@@ -112,7 +112,7 @@ public final class NativeDashboard extends LinearLayout {
         MaterialCardView card=new MaterialCardView(host);
         card.setRadius(dp(22));card.setCardElevation(0);card.setCardBackgroundColor(surface);
         card.setStrokeColor(line);card.setStrokeWidth(dp(1));
-        LinearLayout body=box(false);pad(body,compact?15:21,compact?16:21);
+        LinearLayout body=box(false);pad(body,compact?14:21,compact?12:21);
         card.addView(body,new FrameLayout.LayoutParams(MATCH_PARENT,WRAP_CONTENT));
         if(parent.getOrientation()==HORIZONTAL)cell(parent,card,gap);else stack(parent,card,gap);
         return body;
@@ -200,7 +200,7 @@ public final class NativeDashboard extends LinearLayout {
         removeCallbacks(tick);arm=null;tab=where;lastDiagram="";lastLines="";
         scroll.removeAllViews();
         page=box(false);
-        pad(page,wide?34:compact?14:22,wide?26:16);
+        pad(page,wide?34:compact?14:22,wide?26:compact?11:16);
         scroll.addView(page,new FrameLayout.LayoutParams(MATCH_PARENT,WRAP_CONTENT));
         LinearLayout heading=stack(page,box(true),0);
         String title=tab.equals("home")?"Flow Probe":tab.equals("flow")?"Flow":tab.equals("logs")?"Diagnostics":"Settings";
@@ -214,6 +214,7 @@ public final class NativeDashboard extends LinearLayout {
     }
     public void render(JSONObject updated){
         state=updated;
+        if(gate()!=2){deadline=0;lastTimer="";}
         String[] next=str("profile").split("\\|",-1);
         if(next.length!=8)return;
         profile=next;
@@ -231,15 +232,15 @@ public final class NativeDashboard extends LinearLayout {
     }
 
     private void buildFlowPanel(){
-        LinearLayout panel=stack(page,box(wide),18);
+        LinearLayout panel=stack(page,box(wide),compact?12:18);
         GradientDrawable wash=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff0c2b3c,0xff125651});
         wash.setCornerRadius(dp(24));panel.setBackground(wash);
-        pad(panel,wide?28:18,wide?26:19);
+        pad(panel,wide?28:18,wide?26:compact?14:19);
         LinearLayout copy=wide?cell(panel,box(false),0):stack(panel,box(false),0);
         badge=stack(copy,label("",12,STEEL,true),0);badge.setLetterSpacing(.08f);
         stage=stack(copy,label("",compact?23:28,WHITE,true),9);
         hint=stack(copy,label("",15,0xffd1e3e7,false),7);
-        LinearLayout controls=stack(copy,box(true),18);
+        LinearLayout controls=stack(copy,box(true),compact?13:18);
         arm=cell(controls,button("Arm switching",0,()->send(gate()==2?"disarm":"arm")),0);
         connect=cell(controls,button("Connect Flow",0,()->send(busy()?"stop":"connect")),9);
         arm.setTag("arm");connect.setTag("flow");
@@ -361,13 +362,13 @@ public final class NativeDashboard extends LinearLayout {
         }
     }
     private void buildDevices(){
-        LinearLayout heading=stack(page,box(true),15);
+        LinearLayout heading=stack(page,box(true),compact?8:15);
         cell(heading,label("Easy-Switch",compact?18:21,ink,true),0);
         linked=fit(heading,new MaterialSwitch(host),6);
         linked.setText("Switch both");linked.setTextColor(ink);linked.setTextSize(14);
         linked.setSwitchPadding(dp(10));linked.setMinHeight(dp(48));linked.setChecked(both);
         linked.setOnCheckedChangeListener((v,checked)->{both=checked;paintDevices();});
-        LinearLayout cards=stack(page,box(wide),9);
+        LinearLayout cards=stack(page,box(wide),compact?5:9);
         devices[0]=new DeviceCard(cards,false);
         devices[1]=new DeviceCard(cards,true);
         how=stack(page,label("",14,muted,false),16);
@@ -379,7 +380,7 @@ public final class NativeDashboard extends LinearLayout {
         final MaterialButton[] channels=new MaterialButton[3];
         DeviceCard(LinearLayout parent,boolean keyboard){
             role=keyboard?"keys":"mouse";
-            LinearLayout main=card(parent,keyboard?15:0);
+            LinearLayout main=card(parent,keyboard?(compact?10:15):0);
             LinearLayout heading=stack(main,box(true),0);
             ImageView model=new ImageView(host);
             model.setImageResource(keyboard?R.drawable.ic_keys:R.drawable.ic_mouse);
@@ -389,13 +390,13 @@ public final class NativeDashboard extends LinearLayout {
             name=stack(caption,label("",compact?17:19,ink,true),0);
             status=stack(caption,label("",14,muted,false),5);
             reconnect=fit(heading,button("",R.drawable.ic_bluetooth,()->send(role)),7);
-            LinearLayout row=stack(main,box(true),17);
+            LinearLayout row=stack(main,box(true),compact?11:17);
             row.setBaselineAligned(false);
             for(int i=0;i<3;i++){
                 final int n=i+1;
                 MaterialButton key=cell(row,button("",CHANNELS[i],()->send((both?"both":role)+n)),i==0?0:8);
-                key.setIconGravity(MaterialButton.ICON_GRAVITY_TEXT_TOP);key.setIconSize(dp(23));key.setIconPadding(dp(7));
-                key.setMinHeight(dp(compact?98:106));key.setGravity(Gravity.CENTER);
+                key.setIconGravity(MaterialButton.ICON_GRAVITY_TEXT_TOP);key.setIconSize(dp(23));key.setIconPadding(dp(compact?4:7));
+                key.setMinHeight(dp(compact?90:106));key.setGravity(Gravity.CENTER);
                 key.setTextSize(14);key.setMaxLines(5);pad(key,5,10);
                 key.setTag(role+n);
                 channels[i]=key;
@@ -484,8 +485,8 @@ public final class NativeDashboard extends LinearLayout {
         MaterialButton all=cell(primary,button("Copy all",R.drawable.ic_copy,()->send("copy")),0);
         tint(all,accent,contrast,0);all.setTag("copy");
         cell(primary,button("Copy summary",0,()->send("summary")),9);
-        LinearLayout secondary=stack(page,box(true),9);
-        cell(secondary,button("Share",compact?0:R.drawable.ic_share,()->leave("share")),0);
+        LinearLayout secondary=wide?primary:stack(page,box(true),9);
+        cell(secondary,button("Share",compact?0:R.drawable.ic_share,()->leave("share")),wide?9:0);
         cell(secondary,button("Save .txt",compact?0:R.drawable.ic_save,()->leave("export")),8);
         MaterialButton clear=cell(secondary,button("Clear",compact?0:R.drawable.ic_trash,()->confirm("Clear event history?",
                 "The current session and latest status stay available.","Clear","clear")),8);
@@ -505,7 +506,7 @@ public final class NativeDashboard extends LinearLayout {
         }),4);
         LinearLayout card=card(page,10);
         eventScroll=new ScrollView(host);
-        int height=Math.max(175,getResources().getConfiguration().screenHeightDp-(rail?420:490));
+        int height=Math.max(175,getResources().getConfiguration().screenHeightDp-(wide?390:rail?445:510));
         add(card,eventScroll,MATCH_PARENT,dp(height),0,0);
         events=label("",13,ink,false);
         eventScroll.addView(events,new ScrollView.LayoutParams(MATCH_PARENT,WRAP_CONTENT));
@@ -577,6 +578,7 @@ public final class NativeDashboard extends LinearLayout {
     }
     private void buildSettings(){
         LinearLayout row=stack(page,box(wide),16);
+        row.setGravity(Gravity.TOP);
         LinearLayout left=card(row,0),right=card(row,14);
         stack(left,label("Flow profile",19,ink,true),0);
         input(left,0,"Tablet name",24);input(left,1,"PC address · Channel 1",15);

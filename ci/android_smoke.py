@@ -29,11 +29,15 @@ def tap(nodes,label):
 
 
 def main():
-    adb("install","-g","synthetic.apk")
+    result=adb("install","-g","synthetic.apk")
+    assert "Success" in result, result
     adb("logcat","-c")
     adb("shell","am","start","-W","-n","org.flowprobe.authprobe/org.flowprobe.MainActivity")
     time.sleep(2)
     home=screen()
+    # A cold image can show an onboarding tip above the app's first frame.
+    if any(v.get("text")=="Got it" for v in home):
+        home=tap(home,"Got it")
     assert find(home,"Arm switching").get("enabled")=="false"
     find(home,"MX Master 4")
     find(home,"MX Keys B")
