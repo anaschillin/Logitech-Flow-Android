@@ -43,3 +43,9 @@ discovery_frames*.json
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Gradle state and Android tooling
+.gradle/
+.kotlin/
+*.iml
+captures/
