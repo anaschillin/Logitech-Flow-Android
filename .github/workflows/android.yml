@@ -34,6 +34,13 @@ jobs:
       - name: Compile Android UI with synthetic configuration
         if: hashFiles('android/settings.gradle') != ''
         run: gradle -p android :app:assembleRelease :app:testReleaseUnitTest --no-daemon
+      - name: Store rendered test layouts
+        if: always() && hashFiles('android/app/build/previews/*.png') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-previews
+          path: android/app/build/previews/*.png
+          retention-days: 3
       - uses: actions/upload-artifact@v4
         if: hashFiles('android/settings.gradle') != ''
         with:
