@@ -11,6 +11,7 @@ x.call('d',OBJ,'<init>',V,[],[0]).put(1,0,ef['state']).put(2,0,ef['message']).pu
 x=m(EVENT,'run',V,[],5);a=4
 x.get(0,a,ef['state']).get(1,a,ef['message']).get(2,a,ef['finished']).zero('eq',2,'post')
 x.const(2,0).put(2,0,pf['discoveryRunning']).put(2,0,pf['stop'])
+x.get(3,0,pf['handoff']).call('v',GATE,'set',V,[I],[3,2])
 x.label('post').call('v',PSTATE,'result',V,[STR],[0,1]).call('v',PSTATE,'append',V,[STR],[0,1]).ret()
 
 x=m(AW,'pin',BYTE,[],5);a=4
@@ -187,7 +188,8 @@ x.label('live').const(1,2).cond('eq',0,1,'host').invoke(AW,'listen',STR,[],[a],d
 x.label('host').new(1,HOST).call('d',HOST,'<init>',V,[],[1]).put(a,1,F(HOST,'owner',AW))
 for field in ('key','identity','selector','stop'):
  x.get(2,a,awf[field]).put(2,1,F(HOST,field,awf[field][2]))
-x.get(2,a,awf['state']).get(2,2,pf['hostName']).put(2,1,F(HOST,'hostName',STR))
+x.get(2,a,awf['state']).get(3,2,pf['handoff']).put(3,1,F(HOST,'handoff',GATE))
+x.get(2,2,pf['hostName']).put(2,1,F(HOST,'hostName',STR))
 x.invoke(HOST,'probe',STR,[],[1],dest=3).go('cleanup')
 x.label('tryend').label('catch').emit('exception',0).string(3,'Check interrupted.')
 x.label('cleanup').get(0,a,awf['key']).zero('eq',0,'summary')

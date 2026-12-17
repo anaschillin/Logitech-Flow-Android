@@ -2,15 +2,17 @@
 
 Flow Probe is an experimental Android client for Logitech Flow on Windows. It lets a tablet respond to a Windows PC running Logi Options+ on the same local network.
 
-**v0.15 tests host registration and screen layout.** Discovery and the initial encrypted connection worked on a Galaxy Tab S8 Ultra with an MX Master 4 and Options+ 3.0.1033036. Registration, screen positioning and sustained connectivity still need confirmation on the physical devices.
+**v0.16 tests one mouse handoff from the Windows PC to Android.** The PC must have listed the tablet in its Flow layout. Tap **Arm PC 1 to tablet** on the touchscreen to enable a single crossing for 60 seconds. The app starts each connection with handoff disabled.
 
-| Feature | Status |
+| Feature | Evidence |
 | --- | --- |
-| Identify a paired MX Master 4 over Bluetooth | Tested on the tablet |
-| Respond to discovery and appear in Options+ | Tested on the tablet with v0.14 |
-| Register a device and follow the PC's layout | Implemented in v0.15 and tested with a simulated peer |
-| Keepalive replies and connection recovery | Tested over local sockets and with a simulated clock |
-| Screen-edge switching, keyboard control and clipboard sharing | Outside this build |
+| MX Master 4 identification, discovery and encrypted connection | Tested with a Galaxy Tab S8 Ultra and Windows Options+ 3.0.1033036 |
+| Registration and keepalive | The v0.15 device log shows the PC listed the tablet and 67 heartbeat replies were sent |
+| Connection recovery | Four drops and four recoveries in the same run. The supplied excerpt shows 452 seconds confirmed |
+| Windows-to-Android handoff | v0.16 passed synthetic and loopback tests. The physical move still needs verification |
+| Android-to-Windows edge trigger, direct keyboard control and clipboard sharing | Outside this build |
+
+The Android client can reply only to a verified request from the one configured PC for this paired mouse. It always identifies its own channel, button 3. Options+ on the source PC handles the physical switch. An existing Windows keyboard link can move the keyboard too. Disable Link Keyboard in Options+ for an isolated mouse test. Use Easy-Switch button 1 to return to the PC.
 
 ## Run the tests
 
@@ -49,7 +51,7 @@ The builder uses the same configured address in the Android interface, passive l
 
 Use a mouse already paired to the Windows PC on channel 1 and the Android tablet on channel 3. Open Flow Probe on channel 3, tap **Connect to PC 1**, then wait for **Listening** before switching the mouse to channel 1. Open the Flow page in Options+ and keep Flow Probe visible.
 
-See [Testing Flow Probe with Windows](TESTING.md) for the layout check, 30-minute test, reconnection steps and diagnostic counters.
+See [Testing Flow Probe with Windows](TESTING.md) for the edge test, the 30-minute stability check and troubleshooting.
 
 ## Privacy
 
@@ -59,7 +61,7 @@ The app uses Bluetooth and local networking. Active mode is opt-in and restricte
 
 | File | Role |
 | --- | --- |
-| `java/Host.java` | Discovery, registration, screen layout and session management |
+| `java/Host.java` | Discovery, registration, layout, one-shot handoff and session management |
 | `screen.py`, `bluetooth.py`, `auth_probe.py`, `discovery.py` | Android interface, Bluetooth and worker code |
 | `build.py`, `jvm.py`, `java/ReadClass.java` | Offline APK builder and Java-to-DEX translation for the subset used here |
 | `verify_apk.py`, `verify_dex.py` | Package, signing and bytecode structure checks |

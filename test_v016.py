@@ -209,13 +209,14 @@ class WorkerTests(unittest.TestCase):
                 self.assertIn({'saveName':'name','writePeer':'peerHash'}[k[1]],
                               [o[2] for o in c.ops if o[0]=='string'])
         self.assertFalse(any('ClipboardManager' in t or 'AccessibilityService' in t for t in b.tt))
-        self.assertNotIn('InitiateFlowPacket', b.ss)
-        self.assertNotIn('SetCurrentHostPacket', b.ss)
+        self.assertIn('InitiateFlowPacket', b.ss)
+        self.assertIn('SetCurrentHostPacket', b.ss)
+        self.assertNotIn('SetOwnerPacket', b.ss)
 
-    def test_only_registration_and_layout_device_sends(self):
+    def test_only_registration_layout_and_edge_ack_device_sends(self):
         self.assertEqual({k[1] for k,c in b.defs.items() if any(
             op[0]=='call' and op[2][:2]==(b.HOST,'sendDevice') for op in c.ops)},
-            {'deviceConnect','settings'})
+            {'deviceConnect','settings','edgePacket'})
         self.assertEqual({k[1] for k,c in b.defs.items() if any(
             op[0]=='call' and op[2][:2]==(b.HOST,'transmit') for op in c.ops)},
             {'heartbeat','sendDevice'})

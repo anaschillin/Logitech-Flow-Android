@@ -87,21 +87,21 @@ el=parse_manifest(xml)
 package=dict(el)['manifest']
 print('Package',package['package'],'version',package['versionName'],'code',package['versionCode'])
 print('Certificate SHA-256',h.sha256(certbytes).hexdigest())
-assert package['versionName']=='0.15'
-if package['versionName']=='0.15':
-    assert package['package']=='org.flowprobe.authprobe' and package['versionCode']==15
+assert package['versionName']=='0.16'
+if package['versionName']=='0.16':
+    assert package['package']=='org.flowprobe.authprobe' and package['versionCode']==16
     assert dict(el)['uses-sdk']=={'minSdkVersion':31,'targetSdkVersion':34}
     assert dict(el)['application']['allowBackup']==0
     assert not any(name in ('receiver','service','provider') for name,_ in el)
     assert {a['name'] for k,a in el if k=='uses-permission'}=={
         'android.permission.BLUETOOTH_CONNECT','android.permission.INTERNET'}
     assert b'DefaultAllocator' in d and b'SecureAllocator' not in d
-    assert b'Flow Probe   /   v0.15' in d
+    assert b'Flow Probe   /   v0.16' in d
     from verify_dex import validate
     validate(d)
-    for value in (b'ClientDeviceConnectPacket',b'ServerDeviceConnectPacket',b'SettingsPacket',b'HeartbeatPacket',b'peerHash',build_pc().encode("ascii")):
+    for value in (b'ClientDeviceConnectPacket',b'ServerDeviceConnectPacket',b'SettingsPacket',b'HeartbeatPacket',b'peerHash',b'InitiateFlowPacket',b'SetCurrentHostPacket',b'dispatchGenericMotionEvent',b'Arm PC 1 to tablet',build_pc().encode("ascii")):
         assert value in d
-    for value in (TEST_PC.encode("ascii"),b'android/content/Clipboard',b'InitiateFlowPacket',b'SetCurrentHostPacket',b'255.255.255.255',b'--secret--'):
+    for value in (TEST_PC.encode("ascii"),b'android/content/Clipboard',b'SetOwnerPacket',b'android/accessibilityservice',b'255.255.255.255',b'--secret--'):
         assert value not in d
     if len(sys.argv)>2:
         import base64, json
@@ -113,4 +113,4 @@ if package['versionName']=='0.15':
         assert all(full.encode('ascii') not in d for full in values)
         assert base64.b64encode(base64.b64decode(values[0])[:32]) not in d
         print('PASS: 18 stripped encrypted envelopes verified against supplied personal-PC samples.')
-    print('PASS: v0.15 manifest, permissions, serializer and version.')
+    print('PASS: v0.16 manifest, permissions, serializer and version.')

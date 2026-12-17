@@ -4,8 +4,30 @@
 2. Install your signed APK. An in-place update requires the same signing certificate as the installed version. Keep the existing tablet name so Options+ can recognise the same entry.
 3. With the mouse awake on tablet channel **3**, allow Nearby devices if asked. Tap **Reconnect mouse** if needed. Wait for **Ready on channel 3**. You can leave the keyboard where it is.
 4. Tap **Connect to PC 1**. Wait for **Listening**. Switch the mouse to channel **1**, then open the mouse's Flow page on your personal PC. If necessary, use its usual search for another computer. A Bluetooth disconnect at this point is expected.
-5. Keep Flow Probe visible. Watch for **PC layout includes this tablet**. If the tablet is available in Options+, try repositioning its screen. The app shows the order received from the PC. Keep the pointer away from screen edges during the test. The Windows app controls its own switching behaviour.
-6. For the stability check, leave the two devices awake and connected until the app displays **30 min confirmed on one connection**. This check advances with verified PC traffic. It never adds separate connections together. If the message never appears, copy the counter block and the last issue. No capture, Windows settings file or private key is needed.
+5. Wait for **PC layout includes this tablet**. In Windows Options+, place the tablet tile directly next to the PC 1 tile. Make sure they share an edge, with no third screen between them. For an isolated mouse test, turn off **Link Keyboard** in Options+ if it is enabled. The PC determines whether a linked keyboard follows the mouse.
+6. On the tablet, tap **Arm PC 1 to tablet** with your finger. Keep Flow Probe visible and focused. You can cancel by tapping the button again. If the button is unavailable, read the first status lines for a disabled screen, a channel conflict or an unconfirmed layout.
+7. Within 60 seconds, move the pointer on PC 1 through the middle of the edge facing the tablet. Hold Ctrl while crossing if Options+ uses that mode. Avoid the corners for this test. Keep moving the mouse over the open Flow Probe app on the tablet for a few seconds.
+8. Check that the pointer now moves on the tablet and note the physical mouse channel. The app does not reposition the Android pointer. Return to the PC with the mouse's Easy-Switch button 1. Tap Arm again before another test. Wait at least 10 seconds between accepted crossings.
+
+## Read the edge counters
+
+Compare the counts before and after a single crossing. They accumulate until the run ends.
+
+| Change | Interpretation |
+| --- | --- |
+| Edge stays at zero | No matching crossing request reached this session. Check the tile arrangement, Ctrl option and the direction of travel |
+| Edge increases but Reply does not | Check Blocked and Invalid, confirm the layout is active, then tap Arm again and try the middle of the edge |
+| Reply increases | Android sent the channel 3 response to Windows. This alone does not prove the physical switch |
+| Motion increases | While a reply was pending, this activity saw a mouse move or hover from an input device named MX Master 4 or MX Master 4 Mouse |
+| No motion increases | No matching in-app motion was detected within 20 seconds. Note whether the pointer actually moved and which channel the mouse shows. Android may expose a different device name |
+| Enabled | These three flags indicate Flow, PC 1 and tablet status in that order. All three must be enabled |
+| Global ignored / Other device | Unhandled message counts. No payloads or screen coordinates are printed |
+
+The gate closes after an accepted request, timeout, cancellation or disconnect. An unlisted tablet, a disabled screen, an incompatible linked-keyboard channel, an unexpected direction or a zero/control value cannot trigger a reply. Android does not initiate a reverse handoff, take global ownership, inspect clipboard contents or inject input.
+
+## Optional stability check
+
+Leave the two devices awake and connected until Flow Probe displays **30 min confirmed on one connection**. The timer advances with authenticated PC traffic and never adds separate connections together. If you report a problem, share the counter block, any last issue, and what happened to the pointer. No captures, keys or Windows settings files are needed.
 
 Do not reset Windows Flow, remove a receiver, change pairings or install anything on the other computer. If Options+ offers only a reset or an existing host would have to be removed, stop the test.
 
@@ -29,13 +51,13 @@ Do not reset Windows Flow, remove a receiver, change pairings or install anythin
 | Heartbeat in / out | Keepalive packets received and replies sent. The app does not initiate heartbeats |
 | Conflicts | Occupied slot, removal marker, mismatched PC row or unusable revision. The client withholds its reply |
 | Drops / Recovered / Rebinds | Interrupted sessions, resumed settings exchanges and attempts to reopen local sockets |
-| Last issue, Frame, flags, part, bytes, kind | Stage and numeric format information for diagnosis. Kind 1 means connect, 2 means settings and 3 means an ignored device message |
+| Last issue, Frame, flags, part, bytes, kind | Stage and numeric format information for diagnosis. Kind 1 means connect, 2 means settings, 3 means an ignored device message and 4 means an edge request |
 
 If the PC shows the tablet but **Listed** stays at zero, try moving its tile once. Report whether the new position stays in place. The tablet appearing in discovery alone does not prove stable registration.
 
 ## Scope and privacy
 
-Registration is opt-in and limited to the configured personal PC and the verified mouse. Windows controls its saved Flow layout. The tablet proposes its own name only for an empty channel 3 row. It preserves existing PC rows, the keyboard map, ordering and PC preferences. A conflicting name or removal marker prevents an update. The client has no clipboard, file-transfer, input-injection or host-switching handler. It cannot enforce settings or behaviour on Windows.
+Registration is opt-in and limited to the configured personal PC and the verified mouse. Windows controls its saved Flow layout. The tablet proposes its own name only for an empty channel 3 row. It preserves existing PC rows, the keyboard map, ordering and PC preferences. A conflicting name or removal marker prevents an update. Only the one-shot PC-to-tablet reply is implemented. The app does not issue direct Bluetooth channel changes or handle clipboard, file transfer or input injection. It cannot enforce settings or behaviour on Windows.
 
 The Android app uses only BLUETOOTH_CONNECT and INTERNET. The passive listener and offline packet test remain available. Active discovery uses directed replies on UDP 59870 and 59871. The TCP listener on 59869 checks the source before reading application data. Connections from other addresses are closed. No outbound TCP connection or LAN-wide discovery broadcast is initiated. The IP filter and stored fingerprint help restrict matching. The fingerprint is derived from a host name, mouse selector and IP and is not an independent proof of PC identity.
 

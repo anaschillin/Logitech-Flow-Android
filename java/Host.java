@@ -7,6 +7,7 @@ import java.security.*;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import javax.crypto.*;
 import javax.crypto.spec.*;
 
@@ -512,11 +513,138 @@ public class Host {
     void expectPC(ByteBuffer in) throws Exception {
         require(MessageDigest.isEqual(read(in,8),identity) && in.getInt()==0);
     }
+    // The Android activity can arm one handoff. The worker alone processes the
+    // network. 0 unavailable, 1 ready, 2 armed, 3 awaiting motion, 4 observed, 5 sending.
+    static final String EDGE="InitiateFlowPacket";
+    static final String CURRENT="SetCurrentHostPacket";
+    AtomicInteger handoff=new AtomicInteger();
+    int edgeRx, edgeAck, edgeBlocked, edgeInvalid, arrived, noMotion;
+    int flowOn, ctrl, linked, targetKeyboard=-1, pcPosition;
+    int peerEnabled, tabletEnabled, globalIgnored, unknownDevice;
+    long armSince=-1, ackAt=-1, lastSwitch=-1;
+    String handoffInfo="Waiting for a confirmed layout";
+    String edgeHint="";
+    String orientationLabel(byte[] value) throws Exception {
+        if(equalsText(value,"horizontal")) return "Horizontal";
+        if(equalsText(value,"vertical")) return "Vertical";
+        if(equalsText(value,"left-top")) return "Top left";
+        if(equalsText(value,"right-top")) return "Top right";
+        if(equalsText(value,"left-bottom")) return "Bottom left";
+        if(equalsText(value,"right-bottom")) return "Bottom right";
+        return "Custom";
+    }
+    boolean maySwitch() {
+        return phase==3 && pin!=null && flowOn==1 && peerEnabled==1 && tabletEnabled==1
+                && (linked==0 || targetKeyboard==-1 || targetKeyboard==2) && !stop.get();
+    }
+    void disarm(String reason) {
+        handoff.set(0);
+        armSince=-1;
+        ackAt=-1;
+        handoffInfo=reason;
+    }
+    void readyForEdge() {
+        if(!maySwitch()) {
+            if(phase!=3) disarm("Waiting for PC 1 to list this tablet");
+            else if(flowOn==0) disarm("Flow is off in Options+");
+            else if(peerEnabled!=1 || tabletEnabled!=1) disarm("Check that both screens are enabled in Options+");
+            else disarm("Linked keyboard points to another channel. Check Link Keyboard.");
+        } else if(handoff.compareAndSet(0,1)) {
+            handoffInfo="Tap Arm, then cross from PC 1 towards this tablet";
+        }
+    }
+    void edgeTick() {
+        int value=handoff.get();
+        if(value==0) return;
+        long now=elapsed();
+        if(stop.get()) {
+            disarm("Disconnected");
+            return;
+        }
+        if(value==1 && armSince>=0) {
+            armSince=-1;
+            handoffInfo="Handoff cancelled";
+            update();
+        } else if(value==2) {
+            if(armSince<0) {
+                armSince=now;
+                handoffInfo=ctrl==1?"Armed. Hold Ctrl and cross the shared edge":"Armed. Cross the shared edge from PC 1";
+                update();
+            } else if(now-armSince>=60000L && handoff.compareAndSet(2,1)) {
+                armSince=-1;
+                handoffInfo="Arm expired. Tap Arm to retry.";
+                update();
+            }
+        } else if(value==4 && handoff.compareAndSet(4,1)) {
+            arrived++;
+            ackAt=-1;
+            handoffInfo="MX Master 4 motion detected in Flow Probe";
+            update();
+        } else if(value==3 && now-ackAt>=20000L && handoff.compareAndSet(3,1)) {
+            noMotion++;
+            ackAt=-1;
+            handoffInfo="Reply sent. Mouse movement in this app was not confirmed.";
+            update();
+        }
+    }
+    void edgePacket(ByteBuffer data,OutputStream out) throws Exception {
+        edgeRx++;
+        edgeTick();
+        if(data.remaining()!=8) {
+            edgeInvalid++;
+            handoffInfo="Unexpected crossing size. No reply.";
+            update();
+            return;
+        }
+        int edge=data.getInt();
+        int positionBits=data.getInt();
+        // The second field is a big-endian IEEE 754 fraction. Accept only
+        // positive, normal values inside the edge, never zero/control markers.
+        if(edge<0 || edge>3 || positionBits<0x00800000 || positionBits>=0x3f800000) {
+            edgeInvalid++;
+            handoffInfo="Unsupported edge or corner. Try the middle of the edge.";
+            update();
+            return;
+        }
+        long now=elapsed();
+        if(!maySwitch() || !running() || armSince<0 || now-armSince>=60000L ||
+                (lastSwitch>=0 && now-lastSwitch<10000L) || !handoff.compareAndSet(2,5)) {
+            edgeBlocked++;
+            if(handoff.get()==1) handoffInfo="Crossing seen. Tap Arm before crossing again.";
+            if(handoff.get()==2) handoffInfo="Recent crossing. Wait 10 seconds and try again.";
+            update();
+            return;
+        }
+        armSince=-1;
+        lastSwitch=now;
+        stage="Replying to PC 1";
+        // Fixed tablet channel 3 (wire index 2), never a channel from a packet.
+        sendDevice(out,CURRENT,new byte[]{0,0,0,2});
+        edgeAck++;
+        ackAt=elapsed();
+        handoff.set(3);
+        lastEvent="PC 1 crossing accepted";
+        handoffInfo="Reply sent. Move the MX Master 4 over this app.";
+        stage=status();
+        update();
+    }
+    String edgeLine() {
+        String timer="";
+        if(handoff.get()==2 && armSince>=0) timer="  "+(60-(elapsed()-armSince)/1000L)+" s";
+        return handoffInfo+timer+"\nEdge="+edgeRx+"  Reply="+edgeAck+"  Motion="+arrived
+            +"  No motion="+noMotion+"  Blocked="+edgeBlocked+"  Invalid="+edgeInvalid;
+    }
+
     void sendDevice(OutputStream out,String type,byte[] content) throws Exception {
         boolean connect=SERVER_CONNECT.equals(type);
-        require(connect || SETTINGS.equals(type));
+        boolean switching=CURRENT.equals(type);
+        require(connect || SETTINGS.equals(type) || switching);
+        if(switching) {
+            require(maySwitch() && handoff.get()==5 && content.length==4);
+            require(ByteBuffer.wrap(content).getInt()==2);
+        }
         byte[] interior=fars(type,1,content);
-        byte[] wire=seal(interior,connect?81:84);
+        byte[] wire=seal(interior,switching?5:(connect?81:84));
         wipe(interior);
         ByteArrayOutputStream payload=new ByteArrayOutputStream();
         writeIdentity(payload);
@@ -530,7 +658,7 @@ public class Host {
         payload.write(wire);
         // The buffer may have spare capacity. Never copy another host's unused bytes.
         payload.write(new byte[84]);
-        transmit(out,fars(DEVICE,1,payload.toByteArray()),connect?9:26);
+        transmit(out,fars(DEVICE,1,payload.toByteArray()),switching?2:(connect?9:26));
     }
     void deviceConnect(ByteBuffer data,OutputStream out) throws Exception {
         stage="PC device identity";
@@ -574,6 +702,7 @@ public class Host {
         boolean occupied=false;
         boolean removed=false;
         boolean pcRow=false;
+        int pcIndex=0, pcActive=0, tabletActive=0, keyboardTarget=-1;
         for (int n=0;n<3;n++) {
             stage="Layout row "+(n+1);
             int channel=data.getInt();
@@ -584,10 +713,16 @@ public class Host {
             require(enabled<=1);
             mask=mask | (1<<channel);
             if(equalsText(name,"--remove-from-flow")) removed=true;
-            if(channel==0) pcRow=Arrays.equals(name,peerName);
+            if(channel==0) {
+                pcRow=Arrays.equals(name,peerName);
+                pcIndex=n+1;
+                pcActive=enabled;
+            }
             if(channel!=2 && equalsText(name,hostName)) occupied=true;
             if(channel==2) {
                 position=n+1;
+                tabletActive=enabled;
+                keyboardTarget=keyboard;
                 matches=equalsText(name,hostName);
                 if(!matches && name.length!=0) occupied=true;
                 if(!matches && name.length==0) {
@@ -605,6 +740,7 @@ public class Host {
         if (removed || occupied || !pcRow || revision==-1) {
             conflicts++;
             finishStreak();
+            disarm("Layout conflict. Handoff disabled.");
             phase=1;
             if(removed) layout="Removal requested. No layout sent";
             else if(occupied) layout="Channel conflict. Check channel 3 in Options+";
@@ -616,11 +752,21 @@ public class Host {
             skipped++;
             return null;
         }
+        if(handoff.get()==2 && (row!=position || ctrl!=options[1] || flowOn!=options[0] || linked!=options[5] ||
+                targetKeyboard!=keyboardTarget || pcPosition!=pcIndex || tabletEnabled!=tabletActive)) {
+            disarm("Layout changed. Tap Arm again.");
+        }
         row=position;
-        String direction="Custom";
-        if(equalsText(orientation,"horizontal")) direction="Horizontal";
-        if(equalsText(orientation,"vertical")) direction="Vertical";
-        layout=direction+" / tablet position "+row+" of 3";
+        pcPosition=pcIndex;
+        peerEnabled=pcActive;
+        tabletEnabled=tabletActive;
+        targetKeyboard=keyboardTarget;
+        flowOn=options[0];ctrl=options[1];linked=options[5];
+        layout=orientationLabel(orientation)+" / PC position "+pcPosition+" / tablet position "+row;
+        edgeHint=(ctrl==1?"Hold Ctrl + edge":"Move to edge")
+            +(linked==0?" / Keyboard link off":targetKeyboard==2?
+                " / Windows may also move the linked keyboard":" / Keyboard link on");
+        edgeHint=edgeHint+" / Enabled="+flowOn+","+peerEnabled+","+tabletEnabled;
         if(matches) {
             confirmed++;
             phase=3;
@@ -631,6 +777,7 @@ public class Host {
             layout=layout+" (proposed)";
         }
         rememberPC();
+        readyForEdge();
         long rev=Integer.toUnsignedLong(revision);
         byte[] proposed=next.toByteArray();
         MessageDigest sha=MessageDigest.getInstance("SHA-256");
@@ -695,7 +842,19 @@ public class Host {
         stage="Device message";
         ByteBuffer in=unwrap(nested);
         byte[] name=className(in);
-        if (equalsText(name,CLIENT_CONNECT) || equalsText(name,SETTINGS)) {
+        if (equalsText(name,EDGE)) {
+            innerKind=4;
+            if(in.remaining()<3 || in.getShort()!=1) {
+                edgeInvalid++;
+                handoffInfo="Unsupported crossing version";
+            } else {
+                int declared=size(in);
+                if(declared!=in.remaining()) {
+                    edgeInvalid++;
+                    handoffInfo="Unexpected crossing length";
+                } else edgePacket(in,out);
+            }
+        } else if (equalsText(name,CLIENT_CONNECT) || equalsText(name,SETTINGS)) {
             ByteBuffer contents=body(in,1);
             require(!in.hasRemaining());
             if (equalsText(name,CLIENT_CONNECT)) {
@@ -708,6 +867,7 @@ public class Host {
             wipe(contents.array());
         } else {
             innerKind=3;
+            unknownDevice++;
             ignored++;
         }
         wipe(nested);
@@ -747,7 +907,8 @@ public class Host {
             else innerPacket(content,out);
             wipe(content.array());
         } else {
-            // In particular never inspect the contents of GlobalData or take ownership.
+            // Never process global payloads or claim clipboard ownership.
+            if(equalsText(type,"GlobalDataPacket")) globalIgnored++;
             ignored++;
         }
         stage=status();
@@ -796,6 +957,7 @@ public class Host {
         long window=elapsed();
         int frames=0;
         while(running()) {
+            edgeTick();
             if(elapsed()>limit) throw new SocketTimeoutException();
             if(elapsed()-lastReport>=5000L) update();
             int count=poll(in,frame,pos);
@@ -854,6 +1016,9 @@ public class Host {
         update();
     }
     void clearExchange() {
+        disarm("Handoff off. A new connection needs a new tap.");
+        lastSwitch=-1;
+        edgeHint="";
         wipe(working);
         wipe(nested);
         wipe(guid);
@@ -932,12 +1097,13 @@ public class Host {
         if(confirmedTime()>verifiedBest) verifiedBest=confirmedTime();
         String goal="Confirmed "+verifiedBest+" / 1800 s";
         if(verifiedBest>=1800L) goal="30 min confirmed on one connection";
-        return description+"\n"+layout+"\n"+goal
+        return description+"\n"+edgeLine()+"\n"+layout+"\n"+edgeHint+"\n"+goal
             +"\nCurrent="+secondsOnline()+" s   Longest="+best+" s   Recovered="+resumed
             +"\nClientDevice="+clientDevice+"  ServerDevice="+serverDevice
             +"  Settings in="+settingsRx+"  out="+settingsTx+"  Listed="+confirmed
             +"\nHeartbeat in="+heartbeatRx+"  out="+heartbeatTx+"  Conflicts="+conflicts
             +"  Skipped="+skipped+"  Ignored="+ignored
+            +"\nGlobal ignored="+globalIgnored+"  Other device="+unknownDevice
             +"\nTCP="+tcp+"  ClientHello="+hello+"  ServerHello="+reply
             +"  Promote="+promote+"  Session="+session
             +"\nUDP="+udp+"  verified="+valid+"  rejected="+rejected

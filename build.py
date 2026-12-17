@@ -30,6 +30,7 @@ D=cls('org.flowprobe.Session')
 RUN=cls('java.lang.Runnable')
 WINDOW=cls('android.view.Window')
 ATOMIC=cls('java.util.concurrent.atomic.AtomicBoolean')
+GATE=cls('java.util.concurrent.atomic.AtomicInteger')
 clazz(A,ACT,(CLICK,))
 clazz(C,GC)
 clazz(D,OBJ)
@@ -42,9 +43,9 @@ f={n:F(D,n,t) for n,t in [
 pf={n:F(PSTATE,n,t) for n,t in [
     ('session',D),('handler',HAND),('activity',A),('history',STR),('status',STR),
     ('saved',STR),('live',STR),('mode',I),('authBusy',I),('stop',ATOMIC),
-    ('hostName',STR),('discoveryRunning',I)]}
+    ('hostName',STR),('discoveryRunning',I),('handoff',GATE)]}
 af={n:F(A,n,t) for n,t in [('state',PSTATE),('status',TV),('saved',TV),('live',TV),
-    ('log',TV),('savedBtn',BTN),('liveBtn',BTN),('stopBtn',BTN),('connectBtn',BTN),('hostBtn',BTN),('forgetBtn',BTN),('profile',TV),('forgetArmed',I),('nameBox',cls('android.widget.EditText'))]}
+    ('log',TV),('savedBtn',BTN),('liveBtn',BTN),('stopBtn',BTN),('connectBtn',BTN),('hostBtn',BTN),('armBtn',BTN),('forgetBtn',BTN),('profile',TV),('forgetArmed',I),('nameBox',cls('android.widget.EditText'))]}
 class Code:
  def __init__(self,c,n,r,p,regs,access=1):
   self.key=M(c,n,r,*p);self.regs=regs;self.ins=len(p)+(0 if access&8 else 1);self.access=access;self.ops=[];self.out=0;defs[self.key]=self;classes[c][2].append(self)
@@ -214,7 +215,7 @@ def start(name,attrs=[]):
 def end(name):chunks.append(node(0x103,u32(NA,xs(name))))
 def manifest():
  chunks.append(node(0x100,u32(xs('android'),xs(NS))))
- start('manifest',[(False,'package','org.flowprobe.authprobe'),(True,'versionCode',15),(True,'versionName','0.15')]);start('uses-sdk',[(True,'minSdkVersion',31),(True,'targetSdkVersion',34)]);end('uses-sdk');
+ start('manifest',[(False,'package','org.flowprobe.authprobe'),(True,'versionCode',16),(True,'versionName','0.16')]);start('uses-sdk',[(True,'minSdkVersion',31),(True,'targetSdkVersion',34)]);end('uses-sdk');
  for permission in ['BLUETOOTH_CONNECT','INTERNET']:
   start('uses-permission',[(True,'name','android.permission.'+permission)]);end('uses-permission')
  start('application',[(True,'name','org.flowprobe.FlowState'),(True,'label','Flow Probe'),(True,'allowBackup',False)]);start('activity',[(True,'name','org.flowprobe.MainActivity'),(True,'exported',True)]);start('intent-filter');start('action',[(True,'name','android.intent.action.MAIN')]);end('action');start('category',[(True,'name','android.intent.category.LAUNCHER')]);end('category');end('intent-filter');end('activity');end('application');end('manifest');chunks.append(node(0x101,u32(xs('android'),xs(NS))))
