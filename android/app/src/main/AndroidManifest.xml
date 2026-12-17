@@ -2,6 +2,10 @@
     xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
     <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove"/>
     <application android:name="org.flowprobe.FlowState" android:allowBackup="false"
         android:label="Flow Probe" android:theme="@style/Theme.FlowProbe"
@@ -14,6 +18,8 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <service android:name="org.flowprobe.FlowService" android:exported="false"
+            android:foregroundServiceType="connectedDevice"/>
         <provider android:name="androidx.startup.InitializationProvider" tools:node="remove"/>
         <receiver android:name="androidx.profileinstaller.ProfileInstallReceiver" tools:node="remove"/>
         <service android:name="androidx.appcompat.app.AppLocalesMetadataHolderService" tools:node="remove"/>

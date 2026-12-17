@@ -181,7 +181,7 @@ public class Host {
     }
     long elapsed() { return (System.nanoTime()-start)/1000000L; }
     boolean running() {
-        return !stop.get() && (phase>0 || elapsed()-waitStart<180000L);
+        return !stop.get() && (pin!=null || phase>0 || elapsed()-waitStart<180000L);
     }
     boolean allowed(InetAddress addr) {
         return addr!=null && targetPC.equals(addr.getHostAddress());
@@ -514,11 +514,15 @@ public class Host {
     void expectPC(ByteBuffer in) throws Exception {
         require(MessageDigest.isEqual(read(in,8),identity) && in.getInt()==0);
     }
-    // The Android activity can arm one handoff. The worker alone processes the
-    // network. 0 unavailable, 1 ready, 2 armed, 3 awaiting motion, 4 observed, 5 sending.
+    // The worker owns network state. Android shares only atomic controls.
+    // 0 unavailable, 1 ready, 2 one-shot, 3 awaiting motion, 4 observed,
+    // 5 sending a PC reply, 6 local return in progress, 7 Bluetooth arrival.
     static final String EDGE="InitiateFlowPacket";
     static final String CURRENT="SetCurrentHostPacket";
     AtomicInteger handoff=new AtomicInteger();
+    AtomicInteger route=new AtomicInteger();
+    AtomicBoolean automatic=new AtomicBoolean();
+    int btArrivals;
     int edgeRx, edgeAck, edgeBlocked, edgeInvalid, arrived, noMotion;
     int flowOn, ctrl, linked, targetKeyboard=-1, pcPosition;
     int peerEnabled, tabletEnabled, globalIgnored, unknownDevice;
@@ -549,6 +553,7 @@ public class Host {
                 && (linked==0 || targetKeyboard==-1 || targetKeyboard==2) && !stop.get();
     }
     void disarm(String reason) {
+        route.set(0);
         handoff.set(0);
         armSince=-1;
         ackAt=-1;
@@ -560,8 +565,17 @@ public class Host {
             else if(flowOn==0) disarm("Flow is off in Options+");
             else if(peerEnabled!=1 || tabletEnabled!=1) disarm("Check that both screens are enabled in Options+");
             else disarm("Linked keyboard points to another channel. Check Link Keyboard.");
-        } else if(handoff.compareAndSet(0,1)) {
-            handoffInfo="Tap Arm, then cross from PC 1 towards this tablet";
+        } else {
+            // Only adjacent, unambiguous screens have a local return edge.
+            int side=0;
+            if(pcPosition==row-1 || pcPosition==row+1) {
+                if(layout.startsWith("Horizontal /")) side=pcPosition<row?1:2;
+                if(layout.startsWith("Vertical /")) side=pcPosition<row?3:4;
+            }
+            route.set(side==0?0:side+ctrl*8);
+            if(handoff.compareAndSet(0,1)) {
+                handoffInfo=automatic.get()?"Automatic switching ready":"Tap Arm, then cross from PC 1 towards this tablet";
+            }
         }
     }
     void edgeTick() {
@@ -591,6 +605,11 @@ public class Host {
             ackAt=-1;
             handoffInfo="MX Master 4 motion detected in Flow Probe";
             update();
+        } else if(value==7 && handoff.compareAndSet(7,1)) {
+            btArrivals++;
+            ackAt=-1;
+            handoffInfo="Mouse verified on tablet channel 3";
+            update();
         } else if(value==3 && now-ackAt>=20000L && handoff.compareAndSet(3,1)) {
             noMotion++;
             ackAt=-1;
@@ -618,10 +637,11 @@ public class Host {
             return;
         }
         long now=elapsed();
-        if(!maySwitch() || !running() || armSince<0 || now-armSince>=60000L ||
-                (lastSwitch>=0 && now-lastSwitch<10000L) || !handoff.compareAndSet(2,5)) {
+        boolean auto=automatic.get() && handoff.get()==1;
+        if(!maySwitch() || !running() || (!auto && (armSince<0 || now-armSince>=60000L)) ||
+                (lastSwitch>=0 && now-lastSwitch<(auto?3000L:10000L)) || !handoff.compareAndSet(auto?1:2,5)) {
             edgeBlocked++;
-            if(handoff.get()==1) handoffInfo="Crossing seen. Tap Arm before crossing again.";
+            if(handoff.get()==1) handoffInfo=auto?"Recent crossing. Wait 3 seconds.":"Crossing seen. Tap Arm before crossing again.";
             if(handoff.get()==2) handoffInfo="Recent crossing. Wait 10 seconds and try again.";
             update();
             return;
@@ -633,7 +653,7 @@ public class Host {
         sendDevice(out,CURRENT,new byte[]{0,0,0,2});
         edgeAck++;
         ackAt=elapsed();
-        handoff.set(3);
+        handoff.compareAndSet(5,3);
         lastEvent="PC 1 crossing accepted";
         handoffInfo="Reply sent. Move the MX Master 4 over this app.";
         stage=status();
@@ -643,7 +663,7 @@ public class Host {
         String timer="";
         if(handoff.get()==2 && armSince>=0) timer="  "+(60-(elapsed()-armSince)/1000L)+" s";
         return handoffInfo+timer+"\nEdge="+edgeRx+"  Reply="+edgeAck+"  Motion="+arrived
-            +"  No motion="+noMotion+"  Blocked="+edgeBlocked+"  Invalid="+edgeInvalid;
+            +"  No motion="+noMotion+"  Blocked="+edgeBlocked+"  Invalid="+edgeInvalid+"  BLE arrival="+btArrivals;
     }
 
     void sendDevice(OutputStream out,String type,byte[] content) throws Exception {
@@ -1031,7 +1051,7 @@ public class Host {
         update();
     }
     void clearExchange() {
-        disarm("Handoff off. A new connection needs a new tap.");
+        disarm("Handoff paused until the PC confirms the layout.");
         lastSwitch=-1;
         edgeHint="";
         confirmedOrientation=null;
@@ -1135,7 +1155,7 @@ public class Host {
     void update() {
         lastReport=elapsed();
         String title=stage;
-        if(phase==0 && stream==null) {
+        if(phase==0 && stream==null && pin==null) {
             long left=180-(elapsed()-waitStart)/1000L;
             if(left>0) title=title+"   "+left+" s left";
         }
@@ -1174,9 +1194,32 @@ public class Host {
         main=null;
         direct=null;
     }
+    // The remembered PC may have stopped searching while Android was away.
+    // Advertise the existing tablet identity directly to that peer only.
+    long nextOffer;
+    void offer() throws Exception {
+        if(pin==null || !running() || stream!=null || phase!=0 || elapsed()<nextOffer) return;
+        nextOffer=elapsed()+30000L;
+        if(lastInit>=0 && elapsed()-lastInit<10000L) return;
+        announce(BEACON,MAIN,0);
+        announce(PING,DIRECT,0);
+    }
+    void pause(int quarters) throws InterruptedException {
+        for(int n=0;n<quarters && running();n++) Thread.sleep(250L);
+    }
     void cycle() throws Exception {
         openPorts();
-        while (running() && attempts<5) {
+        while (running()) {
+            if(attempts>=5) {
+                if(pin==null) return;
+                stage="Connection paused. Retrying saved PC in 30 seconds.";
+                update();
+                pause(120);
+                attempts=0;
+                stage="Waiting for the saved PC";
+                continue;
+            }
+            offer();
             int before=sentMain+sentDirect+tcp;
             receive(main,MAIN);
             if (!running()) break;
@@ -1194,13 +1237,14 @@ public class Host {
                 cycle();
                 return;
             } catch(Exception network) {
+                if(!running()) return;
                 if(!(network instanceof SocketException) || network instanceof BindException ||
-                        pin==null || retries>=3 || !running()) throw network;
+                        pin==null) throw network;
                 releasePorts();
                 retries++;
                 stage="Network interrupted. Reopening local ports";
                 update();
-                for(int i=0;i<retries*6 && running();i++) Thread.sleep(250L);
+                pause(retries<6?retries*6:120);
             }
         }
     }

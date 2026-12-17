@@ -1,6 +1,9 @@
 package org.flowprobe;
 
 import android.app.Activity;
+import android.content.Intent;
+import android.net.Uri;
+import android.provider.Settings;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.*;
@@ -32,6 +35,7 @@ import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
  * dispatcher. No GATT handles, peer messages or key material enter these views. */
 public final class NativeDashboard extends LinearLayout {
     private final Activity host;
+    private final FlowControl control;
     private final BiFunction<String,String,String> actions;
     private static final String[] TABS={"home","flow","logs","settings"};
     private static final String[] TITLES={"Home","Flow","Logs","Settings"};
@@ -52,7 +56,8 @@ public final class NativeDashboard extends LinearLayout {
     private MaterialButton arm,connect,listen,saved,save,forget,pause;
     private TextView badge,stage,hint,routeCaption,step,how,details,session,checkResult,logCount,events,profileHint,saveHint;
     private LinearLayout route;
-    private MaterialSwitch linked;
+    private MaterialSwitch linked,automatic;
+    private MaterialButton otherApps;
     private final DeviceCard[] devices=new DeviceCard[2];
     private final MaterialButton[] filters=new MaterialButton[5], themes=new MaterialButton[3];
     private final TextInputEditText[] edits=new TextInputEditText[7];
@@ -64,6 +69,8 @@ public final class NativeDashboard extends LinearLayout {
     public NativeDashboard(Activity activity,BiFunction<String,String,String> actions) {
         super(activity);
         this.host=activity;
+        this.control=activity.getApplication() instanceof FlowControl.Port?
+                ((FlowControl.Port)activity.getApplication()).flowControl():null;
         this.actions=actions;
         Configuration c=getResources().getConfiguration();
         rail=c.screenWidthDp>=660 && c.screenHeightDp>=400;
@@ -241,9 +248,23 @@ public final class NativeDashboard extends LinearLayout {
         stage=stack(copy,label("",compact?23:28,WHITE,true),9);
         hint=stack(copy,label("",15,0xffd1e3e7,false),7);
         LinearLayout controls=stack(copy,box(true),compact?13:18);
-        arm=cell(controls,button("Arm switching",0,()->send(gate()==2?"disarm":"arm")),0);
-        connect=cell(controls,button("Connect Flow",0,()->send(busy()?"stop":"connect")),9);
+        arm=cell(controls,button("Arm switching",0,()->{
+            if(control!=null && control.enabled)send("mouse1");
+            else send(gate()==2?"disarm":"arm");
+        }),0);
+        connect=cell(controls,button("Connect Flow",0,this::connection),9);
         arm.setTag("arm");connect.setTag("flow");
+        LinearLayout options=stack(copy,box(true),9);
+        automatic=cell(options,new MaterialSwitch(host),0);
+        automatic.setText("Auto switch");automatic.setTextColor(WHITE);
+        automatic.setTextSize(15);automatic.setSwitchPadding(dp(10));automatic.setMinHeight(dp(48));
+        automatic.setTag("automatic");
+        automatic.setOnClickListener(v->{
+            if(control!=null)control.setEnabled(automatic.isChecked());
+            paintFlow();
+        });
+        otherApps=fit(options,button("Other apps",0,this::otherApps),8);
+        otherApps.setTag("overlay");
         if(wide||tab.equals("flow")){
             LinearLayout screens=wide?cell(panel,box(false),26):stack(panel,box(false),22);
             route=stack(screens,box(true),0);
@@ -251,8 +272,51 @@ public final class NativeDashboard extends LinearLayout {
             routeCaption.setGravity(Gravity.CENTER);
         }else route=null;
     }
+    private void connection(){
+        if(busy()){send("stop");return;}
+        String result=send("connect","");
+        if((result==null || result.isEmpty()) && android.os.Build.VERSION.SDK_INT>=33 &&
+                host.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=
+                    android.content.pm.PackageManager.PERMISSION_GRANTED){
+            host.requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},18);
+        }
+    }
+    private void otherApps(){
+        if(control==null || !control.enabled)return;
+        if(control.across){control.setAcross(false);paintFlow();return;}
+        boolean allowed=Settings.canDrawOverlays(host);
+        new MaterialAlertDialogBuilder(host).setTitle("Return from other apps?")
+            .setMessage("Flow Probe shows a thin green strip in the middle of the shared edge. "+
+                "Hover there for half a second to send the mouse to PC 1. The strip takes up 6 dp and can intercept touches there. "+
+                (allowed?"This lasts until you turn it off or disconnect.":
+                "Allow display over other apps for Flow Probe, then come back and tap Other apps again."))
+            .setNegativeButton("Cancel",null)
+            .setPositiveButton(allowed?"Show strip":"Open settings",(dialog,which)->{
+                if(allowed){control.setAcross(true);paintFlow();return;}
+                try{
+                    host.startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:"+host.getPackageName())));
+                }catch(RuntimeException unavailable){
+                    Toast.makeText(host,"Open Android Settings and find Display over other apps.",Toast.LENGTH_LONG).show();
+                }
+            }).show();
+    }
+    @Override public boolean dispatchHoverEvent(MotionEvent event){
+        if(control!=null && control.enabled && !host.isInMultiWindowMode())control.edge().hover(this,event);
+        return super.dispatchHoverEvent(event);
+    }
+    @Override public boolean dispatchTouchEvent(MotionEvent event){
+        if(control!=null)control.edge().cancel(this);
+        return super.dispatchTouchEvent(event);
+    }
+    @Override public void onWindowFocusChanged(boolean focused){
+        super.onWindowFocusChanged(focused);
+        if(!focused && control!=null)control.edge().cancel(this);
+    }
     private void paintFlow(){
         int g=gate();
+        boolean auto=control!=null && control.enabled;
+        boolean strip=auto && control.across;
         String[] rows=str("snapshot").split("\n",-1);
         boolean activeSession=n("discoveryRunning")==1&&n("mode")==2;
         boolean report=rows.length>4&&rows[2].startsWith("Edge=");
@@ -266,10 +330,19 @@ public final class NativeDashboard extends LinearLayout {
             status=confirmed?"LAYOUT CONFIRMED":"FLOW SESSION";
             heading=confirmed?"Layout received":"Connecting to PC";
             help=confirmed?rows[1]:rows[0];
-            if(g==1){
+            if(auto && g==1){
+                int side=control.route.get();
+                heading=ready?"Mouse on tablet":"Auto switch on";
+                String modifier=(side&8)==0?"":"Hold Ctrl and ";
+                if(ready && side==0)help="For edge return, place PC 1 directly beside the tablet in a horizontal or vertical layout.";
+                else if(ready)help=modifier+(modifier.isEmpty()?"Hover":"hover")+" at the middle of the "+ReturnEdge.name(side)+
+                    " edge "+(strip?"on the green strip":"in Flow Probe")+" for half a second to return the mouse to PC 1.";
+                else help=(report&&rows[4].startsWith("Hold Ctrl")?"Hold Ctrl and cross":"Cross")+
+                    " the shared edge on PC 1. Bluetooth reconnects when the mouse returns.";
+            }else if(g==1){
                 heading="Ready to arm";
                 help=report&&!rows[1].startsWith("Tap Arm")?rows[1]:
-                    "Arm one crossing from "+profile[2]+" to "+profile[4]+". You’ll have 60 seconds.";
+                    "Use Auto switch for both directions, or Arm for one crossing from PC 1.";
             }else if(g==2){
                 heading="Switching armed";
                 String side="shared";
@@ -283,8 +356,8 @@ public final class NativeDashboard extends LinearLayout {
                 help=(report&&rows[4].startsWith("Hold Ctrl")?"Hold Ctrl and cross":"Cross")+" the "+side+
                         " edge of "+profile[2]+" towards "+profile[4]+".";
             }else if(g>2){
-                heading="Waiting for movement";
-                help="Move the MX Master 4 over this app to confirm arrival.";
+                heading=auto?"Reconnecting mouse":"Waiting for movement";
+                help=auto?"Keep the mouse awake on channel 3.":"Move the MX Master 4 over this app to confirm arrival.";
             }else if(rows[0].startsWith("Listening")){
                 heading="Listening for PC";
                 help="Switch the mouse to channel 1 and open Flow in Options+.";
@@ -300,7 +373,13 @@ public final class NativeDashboard extends LinearLayout {
         if(!busy()&&rows[0].matches("^(Interrupted|Connection paused|Search expired|Unable to).*"))help=rows[0];
         badge.setText("●   "+status);badge.setTextColor(g>0?MINT:STEEL);
         stage.setText(heading);hint.setText(help);
-        boolean canArm=g==1||g==2;
+        automatic.setChecked(auto);
+        automatic.setEnabled(auto||g==1);
+        automatic.setAlpha(automatic.isEnabled()?1f:.55f);
+        otherApps.setVisibility(auto?VISIBLE:GONE);
+        otherApps.setText(strip?"Hide strip":"Other apps");
+        tint(otherApps,strip?MINT:0x10ffffff,strip?NAVY:WHITE,strip?0:0x66ffffff);
+        boolean canArm=auto?ready&&g==1:g==1||g==2;
         arm.setEnabled(canArm);
         tint(arm,g==2?0xffffdb94:canArm?MINT:0x18ffffff,canArm?NAVY:STEEL,canArm?0:0x50ffffff);
         removeCallbacks(tick);
@@ -314,7 +393,7 @@ public final class NativeDashboard extends LinearLayout {
             }
             countdown();
         }else{
-            deadline=0;lastTimer="";arm.setText("Arm switching");
+            deadline=0;lastTimer="";arm.setText(auto?"Mouse to PC 1":"Arm switching");
         }
         connect.setText(busy()?(n("mode")==2?"Disconnect":"Stop check"):n("remembered")>0?"Reconnect Flow":"Connect Flow");
         boolean start=!busy()&&ready;
@@ -328,10 +407,15 @@ public final class NativeDashboard extends LinearLayout {
         arm.setText("Disarm · "+seconds+"s");
         if(seconds>0)postDelayed(tick,350);
     }
-    @Override protected void onDetachedFromWindow(){removeCallbacks(tick);super.onDetachedFromWindow();}
+    @Override protected void onDetachedFromWindow(){
+        removeCallbacks(tick);
+        if(control!=null)control.edge().cancel(this);
+        super.onDetachedFromWindow();
+    }
 
     private void diagram(String layout){
-        String key=layout+str("profile");
+        boolean auto=control!=null && control.enabled && control.route.get()!=0;
+        String key=layout+str("profile")+auto;
         if(key.equals(lastDiagram))return;
         lastDiagram=key;route.removeAllViews();
         Matcher order=ORDER.matcher(layout);
@@ -348,7 +432,7 @@ public final class NativeDashboard extends LinearLayout {
             int channel=slots[i];
             if(i>0){
                 boolean linkedPair=slots[i-1]+channel==4&&(slots.length==2||layout.startsWith("Horizontal"));
-                TextView mark=fit(route,label(linkedPair?(channel==3?"→":"←"):"··",19,linkedPair?MINT:STEEL,true),0);
+                TextView mark=fit(route,label(linkedPair?(auto?"↔":channel==3?"→":"←"):"··",19,linkedPair?MINT:STEEL,true),0);
                 mark.setGravity(Gravity.CENTER);mark.setPadding(dp(2),0,dp(2),dp(20));
             }
             LinearLayout col=cell(route,box(false),0);
@@ -431,7 +515,8 @@ public final class NativeDashboard extends LinearLayout {
     }
     private void paintDevices(){
         for(DeviceCard card:devices)card.paint();
-        how.setText(both&&(n("keysReady")==0||n("mouseReady")==0)?"Connect both devices on the tablet to switch them together.":
+        how.setText(control!=null && control.enabled?"Edge return switches the mouse only. Switch both applies to the channel buttons.":
+            both&&(n("keysReady")==0||n("mouseReady")==0)?"Connect both devices on the tablet to switch them together.":
             both?"Either card switches both devices. Use their Easy-Switch buttons to return.":
             "After switching away, press the device’s Easy-Switch button to return to the tablet.");
     }
@@ -446,7 +531,7 @@ public final class NativeDashboard extends LinearLayout {
         details=stack(layout,label("",15,muted,false),11);details.setLineSpacing(dp(5),1);
         stack(health,label("Session",18,ink,true),0);
         session=stack(health,label("",15,muted,false),11);session.setLineSpacing(dp(5),1);
-        stack(page,label("Keep this app open. Verified time advances when the PC sends a verified message.",14,muted,false),15);
+        stack(page,label("Flow stays active in the background until you disconnect. Allow notifications to see the Disconnect action.",14,muted,false),15);
         LinearLayout tests=card(page,16);
         stack(tests,label("Read-only checks",18,ink,true),0);
         step=stack(tests,label("",14,muted,false),7);
@@ -477,8 +562,7 @@ public final class NativeDashboard extends LinearLayout {
         checkResult.setVisibility(checkResult.length()==0?GONE:VISIBLE);
     }
     private void leave(String action){
-        if(busy())confirm("Leave the active session?","Opening the Android picker can stop Flow. Copy all keeps the session open.","Continue",action);
-        else send(action);
+        send(action);
     }
     private void buildJournal(){
         LinearLayout primary=stack(page,box(true),16);
@@ -605,7 +689,7 @@ public final class NativeDashboard extends LinearLayout {
             saveHint.setText(send("save",config.append(draftTheme).toString()));
         }),10);
         tint(save,accent,contrast,0);
-        stack(page,label("Flow Probe 0.17 · Independent Android test build",13,muted,false),14);
+        stack(page,label("Flow Probe 0.18 · Independent Android test build",13,muted,false),14);
     }
     private void paintSettings(){
         boolean pinned=n("remembered")!=0;

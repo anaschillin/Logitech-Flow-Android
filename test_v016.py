@@ -229,7 +229,10 @@ class WorkerTests(unittest.TestCase):
         self.assertIn(('string',2,'stop'),controls)
         self.assertIn(('string',2,'forget'),controls)
         stop=next(c.ops for k,c in b.defs.items() if k[:2]==(b.A,'stopFlow'))
-        self.assertTrue(any(op[0]=='call' and op[2][:2]==(b.ATOMIC,'set') for op in stop))
+        self.assertTrue(any(op[0]=='call' and op[2][:2]==(b.PSTATE,'shutdown') for op in stop))
+        shutdown=next(c.ops for k,c in b.defs.items() if k[:2]==(b.PSTATE,'shutdown'))
+        self.assertTrue(any(op[0]=='call' and op[2][:2]==(b.ATOMIC,'set') for op in shutdown))
+        self.assertTrue(any(op[0]=='call' and op[2][:2]==(b.CONTROL,'end') for op in shutdown))
         self.assertTrue(any(op[0]=='call' and op[2][:2]==(b.PSTATE,'writePeer') for op in controls))
 
     def test_fixture_constraints(self):

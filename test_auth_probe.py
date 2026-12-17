@@ -35,7 +35,8 @@ def signed(v, bits):
 
 class VM:
     def run(self, name, owner, *args):
-        method = next(m for k,m in b.defs.items() if k[0] in ((b.A,) if name=='manual' else (b.D,b.AW)) and k[1]==name)
+        owners=(b.A,) if name=='manual' else (b.PSTATE,) if name in ('returnMouse','mouseReady') else (b.D,b.AW)
+        method = next(m for k,m in b.defs.items() if k[0] in owners and k[1]==name)
         regs=[0]*method.regs
         regs[method.regs-method.ins:]=[owner,*args]
         ops=method.ops
@@ -97,7 +98,8 @@ class VM:
                     elif func=='array':result=v[0].data
                     else:raise AssertionError(func)
                 elif typ==b.A and func=='allowed':result=True
-                elif typ==b.GATE:
+                elif typ==b.PSTATE and func=='mouseReady':result=self.run(func,*v)
+                elif typ in (b.GATE,b.ATOMIC):
                     if func=='get':result=v[0].value
                     elif func=='compareAndSet':
                         result=(v[0].value==v[1])
@@ -209,10 +211,10 @@ class AuthTests(unittest.TestCase):
         self.assertEqual(self.owner.requests,[(6,14,0,0),(6,30,0,0)])
         self.vm.run('authReply',self.owner,second)
         self.assertEqual(self.owner.copied,self.secret)
-    def test_only_manual_action_switches_and_no_raw_dump(self):
+    def test_only_manual_and_local_return_switch_and_no_raw_dump(self):
         senders={k[:2] for k,c in b.defs.items() if any(
             op[0]=='call' and op[2][:2]==(b.D,'switchHost') for op in c.ops)}
-        self.assertEqual(senders,{(b.A,'manual')})
+        self.assertEqual(senders,{(b.A,'manual'),(b.PSTATE,'returnMouse')})
         for key,method in b.defs.items():
             if key[0]==b.D and key[1]=='received':
                 self.assertFalse(any(o[0]=='call' and o[2][:2]==(b.ARR,'toString') for o in method.ops))

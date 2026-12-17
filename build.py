@@ -35,14 +35,16 @@ ACTIONS=cls('java.util.function.BiFunction')
 clazz(A,ACT,(RUN,ACTIONS))
 clazz(C,GC)
 clazz(D,OBJ)
-clazz(PSTATE,APP)
+CONTROL=cls('org.flowprobe.FlowControl')
+PORT=cls('org.flowprobe.FlowControl$Port')
+clazz(PSTATE,APP,(PORT,))
 cf=F(C,'owner',D)
 f={n:F(D,n,t) for n,t in [
     ('gatt',BG),('ch',BC),('feature',I),('hosts',I),('current',I),('ready',I),('device',BD),
     ('state',PSTATE),('name',STR),('ticks',I),('hold',I),('identityFeature',I),
     ('identityPending',I),('flowIdentity',BYTE)]}
 pf={n:F(PSTATE,n,t) for n,t in [
-    ('session',D),('handler',HAND),('activity',A),('status',STR),
+    ('session',D),('handler',HAND),('activity',A),('status',STR),('control',CONTROL),
     ('saved',STR),('live',STR),('mode',I),('authBusy',I),('stop',ATOMIC),
     ('hostName',STR),('discoveryRunning',I),('handoff',GATE)]}
 PANEL=cls('org.flowprobe.NativeDashboard')
@@ -50,7 +52,7 @@ DASH=cls('org.flowprobe.Dashboard')
 af={n:F(A,n,t) for n,t in [('state',PSTATE),('panel',PANEL),('wantKeys',I),('posted',I)]}
 for n,t in [('dashboard',DASH),('keyboard',D),('keyboardStatus',STR),('pc',STR)]:
  pf[n]=F(PSTATE,n,t)
-for n,t in [('isKeys',I),('writing',I),('nextRead',BYTE),('authStage',I)]:
+for n,t in [('isKeys',I),('writing',I),('nextRead',BYTE),('authStage',I),('waiting',I),('attached',I)]:
  f[n]=F(D,n,t)
 class Code:
  def __init__(self,c,n,r,p,regs,access=1):
@@ -89,7 +91,7 @@ m=lambda c,n,r,p,regs,access=1:Code(c,n,r,p,regs,access)
 HOST=cls('org.flowprobe.Host')
 import jvm
 jvm.inject(globals())
-for module in ('screen','manual','exports','auth_probe','bluetooth','discovery'):
+for module in ('screen','session_control','manual','exports','auth_probe','bluetooth','discovery'):
  exec(compile((P/(module+'.py')).read_text(encoding='utf-8'),module+'.py','exec'))
 # Dex file writer. All references are sorted as specified by the DEX format.
 ss=sorted(strings); si={s:i for i,s in enumerate(ss)}; tt=sorted(types,key=si.get); ti={t:i for i,t in enumerate(tt)}

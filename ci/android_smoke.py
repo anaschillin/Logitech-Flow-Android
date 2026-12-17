@@ -39,6 +39,11 @@ def main():
     if any(v.get("text")=="Got it" for v in home):
         home=tap(home,"Got it")
     assert find(home,"Arm switching").get("enabled")=="false"
+    assert find(home,"Auto switch").get("enabled")=="false"
+    adb("shell","input","keyevent","KEYCODE_HOME")
+    adb("shell","am","start","-W","-n","org.flowprobe.authprobe/org.flowprobe.MainActivity")
+    home=screen()
+    assert find(home,"Connect Flow").get("enabled")=="false"
     find(home,"MX Master 4")
     find(home,"MX Keys B")
     journal=tap(home,"Logs")

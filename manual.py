@@ -1,4 +1,4 @@
-"""Local Easy-Switch. The only callers are foreground dashboard actions.
+"""Local Easy-Switch for dashboard actions and guarded mouse edge return.
 Targets use wire indexes 0..2. Nothing here opens sockets or reads key material.
 """
 # A channel status of zero in the UI means unknown, never channel 1.
@@ -86,5 +86,6 @@ x.label('yes').call('v',A,'scan',V,[I],[a,keys]).ret()
 
 x=m(A,'onRequestPermissionsResult',V,[I,'[Ljava/lang/String;','[I'],7);a=3
 x.call('super',ACT,'onRequestPermissionsResult',V,[I,'[Ljava/lang/String;','[I'],[3,4,5,6])
+x.const(0,1).cond('ne',4,0,'end')
 x.invoke(A,'allowed',Z,[],[a],dest=0).zero('eq',0,'end').get(1,a,af['wantKeys'])
 x.call('v',A,'scan',V,[I],[a,1]).label('end').ret()

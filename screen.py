@@ -23,6 +23,7 @@ x.call('super',APP,'onCreate',V,[],[a]).new(0,HAND)
 x.invoke(LOOP,'getMainLooper',LOOP,[],[],kind='s',dest=1)
 x.call('d',HAND,'<init>',V,[LOOP],[0,1]).put(0,a,pf['handler'])
 x.new(0,GATE).call('d',GATE,'<init>',V,[],[0]).put(0,a,pf['handoff'])
+x.new(1,CONTROL).call('d',CONTROL,'<init>',V,[APP,GATE],[1,a,0]).put(1,a,pf['control'])
 for name,txt in [('keyboardStatus','Connect on the tablet channel.'), ('status','Waiting for the mouse…'),
                  ('saved',''), ('live','')]:
  x.string(0,txt).put(0,a,pf[name])
@@ -33,7 +34,9 @@ x.invoke(UUID,'toString',STR,[],[2],dest=2).const(3,8).invoke(STR,'substring',ST
 x.string(0,'Tablet-').invoke(STR,'concat',STR,[STR],[0,2],dest=2)
 x.call('v',PSTATE,'saveName',V,[STR],[a,2]).label('loaded').call('v',PSTATE,'loadProfile',V,[STR],[a,2]).ret()
 
-x=m(PSTATE,'refresh',V,[],3);a=2
+x=m(PSTATE,'refresh',V,[],5);a=4
+x.get(0,a,pf['control']).get(1,a,pf['authBusy']).get(2,a,pf['discoveryRunning'])
+x.call('v',CONTROL,'sync',V,[I,I],[0,1,2])
 x.get(0,a,pf['activity']).zero('eq',0,'end').call('v',A,'refresh',V,[],[0]).label('end').ret()
 
 # Keep address, aliases, appearance and labels on this Android installation.
@@ -84,6 +87,16 @@ x.new(0,PANEL).call('d',PANEL,'<init>',V,[ACT,ACTIONS],[0,a,a]).put(0,a,af['pane
 x.call('v',ACT,'setContentView',V,[VIEW],[a,0]).call('v',A,'refresh',V,[],[a])
 x.get(0,9,pf['session']).zero('ne',0,'end').get(0,9,pf['discoveryRunning']).zero('ne',0,'end')
 x.const(0,0).call('v',A,'find',V,[I],[a,0]).label('end').ret()
+
+# Foregrounding is also the safe point to reattach Bluetooth handles that
+# were invalidated while the mouse was manually moved to another channel.
+# The verified Flow TCP session is left untouched.
+x=m(A,'onStart',V,[],5,4);a=4
+x.call('super',ACT,'onStart',V,[],[a]).call('v',A,'refresh',V,[],[a])
+x.invoke(A,'allowed',Z,[],[a],dest=1).zero('eq',1,'end').get(0,a,af['state'])
+x.get(1,0,pf['discoveryRunning']).zero('ne',1,'end').get(1,0,pf['session']).zero('eq',1,'keys')
+x.call('v',D,'reconnect',V,[],[1]).label('keys').get(1,0,pf['keyboard']).zero('eq',1,'end')
+x.call('v',D,'reconnect',V,[],[1]).label('end').ret()
 
 x=m(A,'refresh',V,[],4);a=3
 x.get(0,a,af['posted']).zero('ne',0,'end').const(0,1).put(0,a,af['posted'])
@@ -195,6 +208,10 @@ reply('Unknown action.')
 x.label('start').get(2,0,pf['session']).zero('eq',2,'noMouse')
 x.get(4,2,f['flowIdentity']).zero('eq',4,'noMouse').get(4,2,f['current']).const(5,2).cond('ne',4,5,'noMouse')
 x.invoke(D,'canSwitch',Z,[I],[2,5],dest=4).zero('eq',4,'noMouse')
+x.const(4,2).cond('ne',3,4,'localCheck')
+x.get(4,0,pf['control']).invoke(CONTROL,'start',Z,[],[4],dest=5).zero('ne',5,'localCheck')
+reply('Could not start background Flow. Check Nearby devices and try again.')
+x.label('localCheck')
 x.put(3,0,pf['mode']).call('v',D,'checkCrypto',V,[],[2]).get(3,0,pf['authBusy']).zero('eq',3,'noMouse')
 x.string(4,'Reading the paired mouse…').call('v',PSTATE,'result',V,[STR],[0,4]).ret(11,True)
 x.label('noMouse')
@@ -204,22 +221,21 @@ reply('Disconnect Flow or wait for the current check to finish.')
 x.label('stale')
 reply('Flow state changed. Check the current layout.')
 
-x=m(A,'stopFlow',V,[],6);a=5
-x.get(0,a,af['state']).get(1,0,pf['stop']).zero('eq',1,'pending')
-x.const(2,1).call('v',ATOMIC,'set',V,[Z],[1,2]).get(1,0,pf['handoff']).const(2,0).call('v',GATE,'set',V,[I],[1,2]).ret()
+x=m(A,'stopFlow',V,[],3);a=2
+x.get(0,a,af['state']).call('v',PSTATE,'shutdown',V,[],[0]).ret()
+
+x=m(PSTATE,'shutdown',V,[],5);a=4
+x.move(0,a,True).get(1,0,pf['stop']).zero('eq',1,'pending')
+x.const(2,1).call('v',ATOMIC,'set',V,[Z],[1,2]).get(1,0,pf['handoff']).const(2,0).call('v',GATE,'set',V,[I],[1,2]).go('end')
 x.label('pending').get(1,0,pf['authBusy']).zero('eq',1,'end').get(1,0,pf['session']).zero('eq',1,'end')
-x.call('v',D,'disconnect',V,[],[1]).label('end').ret()
+x.call('v',D,'disconnect',V,[],[1]).label('end').get(1,0,pf['control']).call('v',CONTROL,'end',V,[],[1])
+x.call('v',PSTATE,'refresh',V,[],[0]).ret()
 
-# Backgrounding cancels an opt-in network session. Rotation or a hardware
-# keyboard change reattaches to the application state without a new session.
-x=m(A,'onStop',V,[],6,4);a=5
-x.call('super',ACT,'onStop',V,[],[a]).invoke(ACT,'isChangingConfigurations',Z,[],[a],dest=1).zero('ne',1,'end')
-x.get(0,a,af['state']).get(1,0,pf['activity']).cond('ne',1,a,'end')
-x.call('v',A,'stopFlow',V,[],[a]).label('end').ret()
-
+# The Activity only detaches its view during a service-owned session.
 x=m(A,'onDestroy',V,[],6,4);a=5
 x.get(0,a,af['state']).get(1,0,pf['activity']).cond('ne',1,a,'end')
 x.const(1,0).put(1,0,pf['activity']).invoke(ACT,'isChangingConfigurations',Z,[],[a],dest=2)
+x.zero('ne',2,'end').get(2,0,pf['control']).invoke(CONTROL,'isActive',Z,[],[2],dest=2)
 x.zero('ne',2,'end').call('v',A,'stopFlow',V,[],[a])
 for slot in ('session','keyboard'):
  x.get(2,0,pf[slot]).zero('eq',2,slot).call('v',D,'disconnect',V,[],[2]).put(1,0,pf[slot]).label(slot)

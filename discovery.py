@@ -189,6 +189,8 @@ x.label('host').new(1,HOST).call('d',HOST,'<init>',V,[],[1]).put(a,1,F(HOST,'own
 for field in ('key','identity','selector','stop'):
  x.get(2,a,awf[field]).put(2,1,F(HOST,field,awf[field][2]))
 x.get(2,a,awf['state']).get(3,2,pf['handoff']).put(3,1,F(HOST,'handoff',GATE))
+for field,typ in [('automatic',ATOMIC),('route',GATE)]:
+ x.get(3,2,pf['control']).get(3,3,F(CONTROL,field,typ)).put(3,1,F(HOST,field,typ))
 x.get(3,a,awf['pc']).put(3,1,F(HOST,'targetPC',STR))
 x.get(2,2,pf['hostName']).put(2,1,F(HOST,'hostName',STR))
 x.invoke(HOST,'probe',STR,[],[1],dest=3).go('cleanup')

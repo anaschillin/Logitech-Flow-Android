@@ -594,6 +594,71 @@ public class HostTest {
         System.out.println("PASS: four edges, blocked control markers, invalid positions, wrong session, settings conflict, unlisted tablet and keyboard channel mismatch.");
     }
 
+    static void persistentFlow()throws Exception{
+        Clock h=ready();
+        h.now=6*60*60*1000L;
+        h.offer();
+        assert !h.running() && h.ports.isEmpty();
+        h.pin=h.fingerprint(CLIENT);
+        h.offer();
+        h.offer();
+        assert h.running() && h.ports.equals(Arrays.asList(MAIN,DIRECT));
+        assert obj(decrypt(h.outputs.get(0)),Host.BEACON,2).remaining()>12;
+        assert obj(decrypt(h.outputs.get(1)),Host.PING,2).remaining()>12;
+        h.update();
+        assert !h.owner.last.contains("s left");
+        h.now+=30000L;
+        h.offer();
+        assert h.ports.size()==4;
+        ByteArrayOutputStream out=new ByteArrayOutputStream();
+        emit(h,out,connect());
+        byte[] pc=row(0,0,"LAB-PC",1),tablet=row(2,-1,TABLET,1),other=row(1,1,"OTHER",1);
+        byte[] options={1,0,1,0,0,1,0,0,0,10,0,0,0,5};
+        for(int i=1;i<=4;i++){
+            options[1]=(byte)(i==4?1:0);
+            byte[] arranged=cat(UNIT,u32(0),u32(i),str(i<3?"horizontal":"vertical"),options,
+                    other,i%2==1?pc:tablet,i%2==1?tablet:pc);
+            emit(h,out,inner("SettingsPacket",arranged));
+            assert h.route.get()==(i==4?12:i);
+            h.now+=30000L;
+            h.offer();
+            assert h.ports.size()==4;
+        }
+        out.reset();
+        h.automatic.set(true);
+        byte[] move=crossing(1,0x3f000000);
+        for(int n=0;n<6;n++){
+            emit(h,out,move);
+            assert h.handoff.get()==3 && h.edgeAck==n+1;
+            assert h.handoff.compareAndSet(3,n%2==0?4:7);
+            h.edgeTick();
+            assert h.handoff.get()==1;
+            out.reset();
+            emit(h,out,move);
+            assert out.size()==0;
+            h.now+=60000L;
+        }
+        assert h.btArrivals==3 && h.arrived==3 && h.edgeBlocked==6;
+        h.clearExchange();
+        assert h.route.get()==0 && h.automatic.get() && h.handoff.get()==0;
+        h.now+=8*60*60*1000L;
+        assert h.running();
+        h.guid=bytes(16);h.sessionKey=bytes(32);h.sessionId=bytes(32);
+        emit(h,out,connect());
+        out.reset();emit(h,out,move);
+        assert out.size()==0 && h.handoff.get()==0;
+        emit(h,out,inner("SettingsPacket",layout(0,1,TABLET,false)));
+        assert h.route.get()==0; // Third screen intervenes.
+        out.reset();emit(h,out,move);
+        assert h.edgeAck==7;
+        h.automatic.set(false);
+        h.handoff.set(1);out.reset();h.now+=60000L;
+        emit(h,out,move);
+        assert out.size()==0;
+        h.clearExchange();h.stop.set(true);h.offer();
+        assert !h.running() && h.ports.size()==4;
+        System.out.println("PASS: saved PC after hours offline, directed offers, adjacent edges, automatic crossings and explicit stop.");
+    }
     static void failures()throws Exception{
         Mock h=new Mock();
         for(int i:new int[]{0,1,127,128,255,256,4095,4096,8192}) {
@@ -625,6 +690,6 @@ public class HostTest {
     }
     public static void main(String[] args)throws Exception {
         if(!HostTest.class.desiredAssertionStatus())throw new AssertionError("Use -ea");
-        discovery();exchange(false);exchange(true);failures();registration();rejected();duration();resume();loopbackRegistration();auditClock();edgeTest();edgeSafety();
+        discovery();exchange(false);exchange(true);failures();registration();rejected();duration();resume();loopbackRegistration();auditClock();edgeTest();edgeSafety();persistentFlow();
     }
 }

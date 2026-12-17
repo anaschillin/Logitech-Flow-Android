@@ -91,3 +91,31 @@ class SwitchTests(unittest.TestCase):
             self.manual(3,0,gate,busy)
             self.assertFalse(self.mouse.requests or self.keys.requests)
             self.assertFalse(self.events.messages)
+
+    def edge(self, route=1, expected=1, gate=6, enabled=1, stop=0, working=1, busy=0, **mouse):
+        self.mouse=self.device(**dict({'flowIdentity':b'fake'},**mouse))
+        self.keys=self.device(isKeys=1)
+        control=Fake({b.F(b.CONTROL,'route',b.GATE):SimpleNamespace(value=route),
+                      b.F(b.CONTROL,'automatic',b.ATOMIC):SimpleNamespace(value=enabled)})
+        state=Fake({b.pf['session']:self.mouse, b.pf['keyboard']:self.keys, b.pf['mode']:2,
+                    b.pf['handoff']:SimpleNamespace(value=gate), b.pf['authBusy']:busy,
+                    b.pf['stop']:SimpleNamespace(value=stop), b.pf['control']:control,
+                    b.pf['discoveryRunning']:working})
+        self.state=state
+        return self.vm.run('returnMouse',state,expected)
+
+    def test_local_return_is_mouse_only_to_pc_one_once(self):
+        for side in (1,2,3,4,9,10,11,12):
+            self.assertTrue(self.edge(route=side,expected=side))
+            self.assertFalse(self.vm.run('returnMouse',self.state,side))
+            self.assertEqual(self.mouse.requests,[(14,27,0,0)])
+            self.assertFalse(self.keys.requests)
+
+    def test_local_return_revalidates_immediately_before_change_host(self):
+        for state in (dict(stop=1),dict(enabled=0),dict(working=0),dict(busy=1),
+                      dict(route=0,expected=0),dict(route=2),dict(flowIdentity=0),
+                      dict(current=0),dict(current=1),dict(hold=1),dict(ready=0),
+                      dict(writing=1),dict(identityPending=1),dict(gatt=0),
+                      *(dict(gate=i) for i in (0,1,2,3,4,5,7))):
+            self.assertFalse(self.edge(**state),state)
+            self.assertFalse(self.mouse.requests or self.keys.requests,state)

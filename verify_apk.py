@@ -95,19 +95,27 @@ el=parse_manifest(xml)
 package=dict(el)['manifest']
 print('Package',package['package'],'version',package['versionName'],'code',package['versionCode'])
 print('Certificate SHA-256',h.sha256(certbytes).hexdigest())
-assert package['versionName']=='0.17'
-if package['versionName']=='0.17':
-    assert package['package']=='org.flowprobe.authprobe' and package['versionCode']==17
+assert package['versionName']=='0.18'
+if package['versionName']=='0.18':
+    assert package['package']=='org.flowprobe.authprobe' and package['versionCode']==18
     assert dict(el)['uses-sdk']=={'minSdkVersion':31,'targetSdkVersion':34}
     assert dict(el)['application']['allowBackup']==0
     assert dict(el)['application']['name']=='org.flowprobe.FlowState'
     assert [a['name'] for k,a in el if k=='activity']==['org.flowprobe.MainActivity']
-    assert not any(name in ('receiver','service','provider') for name,_ in el)
+    assert not any(name in ('receiver','provider') for name,_ in el)
+    service,=[a for k,a in el if k=='service']
+    assert service['name']=='org.flowprobe.FlowService' and service['exported']==0
+    assert service['foregroundServiceType']==16
     assert {a['name'] for k,a in el if k=='uses-permission'}=={
         'android.permission.BLUETOOTH_CONNECT','android.permission.INTERNET',
+        'android.permission.FOREGROUND_SERVICE','android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE',
+        'android.permission.POST_NOTIFICATIONS','android.permission.SYSTEM_ALERT_WINDOW',
         'org.flowprobe.authprobe.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'}
     assert b'DefaultAllocator' in d and b'SecureAllocator' not in d
-    assert b'Flow Probe 0.17' in d
+    assert b'Flow Probe 0.18' in d
+    assert b'Lorg/flowprobe/FlowService;' in primary
+    for symbol in (b'FlowControl', b'returnMouse', b'keepDevices', b'flowControl'):
+        assert symbol in primary and symbol in d, symbol
     from verify_dex import validate
     validate(d)
     for value in (b'ClientDeviceConnectPacket',b'ServerDeviceConnectPacket',b'SettingsPacket',b'HeartbeatPacket',b'peerHash',b'InitiateFlowPacket',b'SetCurrentHostPacket',b'dispatchGenericMotionEvent',b'NativeDashboard',b'switchHost',b'setPrimaryClip',b'android.intent.action.CREATE_DOCUMENT',build_pc().encode("ascii")):
@@ -124,4 +132,4 @@ if package['versionName']=='0.17':
         assert all(full.encode('ascii') not in d for full in values)
         assert base64.b64encode(base64.b64decode(values[0])[:32]) not in d
         print('PASS: 18 stripped encrypted envelopes verified against supplied personal-PC samples.')
-    print('PASS: v0.17 manifest, permissions, serializer and version.')
+    print('PASS: v0.18 manifest, permissions, serializer and version.')

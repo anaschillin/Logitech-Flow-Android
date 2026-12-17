@@ -48,7 +48,7 @@ Do not reset Windows Flow, remove a receiver, change pairings or install anythin
 
 ## Disconnect and resume
 
-- **Disconnect** ends this run. Putting the app in the background stops active mode. Switching between in-app pages keeps it running. Android configuration changes such as a hardware keyboard change keep the worker alive.
+- **Disconnect** ends this run. Putting the app in the background does not stop active mode; the application-owned worker keeps the verified session alive. Returning to the app retries remembered Bluetooth handles. Switching between in-app pages keeps it running. Android configuration changes such as a hardware keyboard change keep the worker alive.
 - A dropped session returns to listening for up to three minutes and uses a new handshake. Reopen Flow search on PC 1 if needed. The app pauses after five unsuccessful connections. For a remembered PC it can reopen the ports after a temporary socket failure, up to three times.
 - After restarting the app, put the mouse back on **3**, wait for the ready message and tap **Reconnect Flow**. Switch the mouse to **1** when listening. The name and a PC identity fingerprint persist. The app reads the mouse again for each new run. There is no unattended login, background service or on-boot listener.
 - **Forget saved PC** requires a second tap while disconnected. It clears the saved fingerprint and unlocks the name. It leaves Windows settings and Bluetooth pairings intact. The tablet name remains until edited.
