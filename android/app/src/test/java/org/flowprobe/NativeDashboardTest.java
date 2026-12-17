@@ -106,6 +106,11 @@ public class NativeDashboardTest {
         assertTrue(commands.contains("mouse1"));
         ui.findViewWithTag("linked").performClick();
         assertTrue(app.control.both);
+        assertTrue(((CompoundButton)ui.findViewWithTag("linked")).isChecked());
+        // Re-open the dashboard to check the saved state without capturing
+        // the switch thumb in the first frame of its transition.
+        start(false);
+        assertTrue(((CompoundButton)ui.findViewWithTag("linked")).isChecked());
         ui.render(model.put("snapshot",LAYOUT.replace("Keyboard link off","Keyboard 3 mapped")));
         assertNotNull(find(ui,"Both to PC 1"));
         assertNotNull(find(ui,"Both on tablet"));

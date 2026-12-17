@@ -98,6 +98,7 @@ class VM:
                     elif func=='array':result=v[0].data
                     else:raise AssertionError(func)
                 elif typ==b.A and func=='allowed':result=True
+                elif typ==b.BD and func=='equals':result=v[0]==v[1]
                 elif typ==b.PSTATE and func in ('mouseReady','keyboardReady','keyboardLast'):result=self.run(func,*v)
                 elif typ in (b.GATE,b.ATOMIC):
                     if func=='get':result=v[0].value

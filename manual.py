@@ -52,13 +52,23 @@ x.label('done').string(4,'Switch requested. Check the device LEDs.').ret(4,True)
 x.label('failed').string(4,'Switch failed. Check each device before retrying.').call('v',DASH,'append',V,[STR],[3,4]).ret(4,True)
 x.label('unavailable').string(4,'Wait for a ready Bluetooth connection on each selected device.').ret(4,True)
 
+# Keep history across Connect on an away card only when Android resolved the
+# same bonded peripheral in the same role. Never copy connection or write state.
+x=m(D,'restoreChannels',V,[D,BD],6);a=3;previous=4;selected=5
+x.zero('eq',previous,'end').get(0,previous,f['isKeys']).get(1,a,f['isKeys']).cond('ne',0,1,'end')
+x.get(0,previous,f['device']).zero('eq',0,'end')
+x.invoke(BD,'equals',Z,[OBJ],[selected,0],dest=1).zero('eq',1,'end')
+for key in ('lastChannel','requested'):
+ x.get(0,previous,f[key]).put(0,a,f[key])
+x.label('end').ret()
+
 # Only the chosen, already bonded, peripheral may be used. Never log aliases.
 x=m(A,'scan',V,[I],14);a=12;keys=13
 x.get(0,a,af['state']).get(1,0,pf['authBusy']).zero('ne',1,'end')
 x.get(10,0,pf['dashboard']).zero('ne',keys,'keyboard')
 x.get(4,10,F(DASH,'mouse',STR)).get(1,0,pf['session']).string(9,'Mouse').go('reset')
 x.label('keyboard').get(4,10,F(DASH,'keyboard',STR)).get(1,0,pf['keyboard']).string(9,'Keyboard')
-x.label('reset').zero('eq',1,'new').call('v',D,'disconnect',V,[],[1])
+x.label('reset').move(8,1,True).zero('eq',1,'new').call('v',D,'disconnect',V,[],[1])
 x.label('new').new(7,D).call('d',D,'<init>',V,[PSTATE,STR],[7,0,9]).put(keys,7,f['isKeys'])
 x.zero('ne',keys,'setKeys').put(7,0,pf['session']).go('adapter')
 x.label('setKeys').put(7,0,pf['keyboard'])
@@ -70,7 +80,8 @@ x.label('loop').invoke(IT,'hasNext',Z,[],[1],kind='i',dest=2).zero('eq',2,'found
 x.invoke(IT,'next',OBJ,[],[1],kind='i',dest=2).cast(2,BD)
 x.invoke(BD,'getName',STR,[],[2],dest=3).invoke(STR,'equalsIgnoreCase',Z,[STR],[4,3],dest=5)
 x.zero('eq',5,'loop').zero('ne',6,'ambiguous').move(6,2,True).go('loop')
-x.label('found').zero('eq',6,'none').call('v',D,'connect',V,[BD],[7,6]).ret()
+x.label('found').zero('eq',6,'none').call('v',D,'restoreChannels',V,[D,BD],[7,8,6])
+x.call('v',D,'connect',V,[BD],[7,6]).ret()
 x.label('tryend').label('catch').emit('exception',1).string(1,'Bluetooth unavailable. Check Nearby devices permission.').go('message')
 x.label('off').string(1,'Turn on Bluetooth and reconnect.').go('message')
 x.label('ambiguous').string(1,'Duplicate paired names. Choose a unique name.').go('message')

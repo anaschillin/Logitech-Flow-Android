@@ -176,3 +176,15 @@ class SwitchTests(unittest.TestCase):
         scans=[op for op in ops if op[0]=='call' and op[2][:2]==(b.A,'scan')]
         self.assertEqual(len(scans),3)
         self.assertTrue(any(op[0]=='call' and op[2][:2]==(b.D,'query') for op in ops))
+
+    def test_reconnect_restores_only_history_for_the_same_bond_and_role(self):
+        paired=object()
+        old=self.device(isKeys=1,device=paired,lastChannel=3,requested=1,hold=1,writing=1)
+        for selected,role,expected in ((paired,1,True),(object(),1,False),(paired,0,False)):
+            new=Fake({b.f['isKeys']:role})
+            self.vm.run('restoreChannels',new,old,selected)
+            self.assertEqual(new.fields.get(b.f['lastChannel']),3 if expected else None)
+            self.assertEqual(new.fields.get(b.f['requested']),1 if expected else None)
+            self.assertFalse(self.vm.run('channel',new))
+            self.assertFalse(self.vm.run('canSwitch',new,0))
+            self.assertEqual(set(new.fields)-{b.f['isKeys'],b.f['lastChannel'],b.f['requested']},set())
