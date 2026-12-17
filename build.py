@@ -220,6 +220,8 @@ def package(template):
   primary=z.read('classes.dex')
   if b'Lorg/flowprobe/NativeDashboard;' not in primary or b'MaterialButton;' not in primary:
    raise ValueError('Missing native dashboard or Material components')
+  if not all(name in primary for name in (b'Lorg/flowprobe/FlowService;', b'Lorg/flowprobe/FlowControl$Port;', b'Lorg/flowprobe/ReturnEdge;')):
+   raise ValueError('The Android shell is out of date. Rebuild the v0.18 foreground service and dashboard.')
   info=zipfile.ZipInfo('classes2.dex')
   # Keep both DEX files uncompressed and four-byte aligned.
   offset=z.start_dir+30+len(info.filename)

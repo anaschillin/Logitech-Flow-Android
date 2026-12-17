@@ -568,9 +568,9 @@ public class Host {
         } else {
             // Only adjacent, unambiguous screens have a local return edge.
             int side=0;
-            if(pcPosition==row-1 || pcPosition==row+1) {
-                if(layout.startsWith("Horizontal /")) side=pcPosition<row?1:2;
-                if(layout.startsWith("Vertical /")) side=pcPosition<row?3:4;
+            if(confirmedOrientation!=null && (pcPosition==row-1 || pcPosition==row+1)) {
+                if(Arrays.equals(confirmedOrientation,"horizontal".getBytes())) side=pcPosition<row?1:2;
+                if(Arrays.equals(confirmedOrientation,"vertical".getBytes())) side=pcPosition<row?3:4;
             }
             route.set(side==0?0:side+ctrl*8);
             if(handoff.compareAndSet(0,1)) {

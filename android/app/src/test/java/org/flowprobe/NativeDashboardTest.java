@@ -89,6 +89,25 @@ public class NativeDashboardTest {
         assertTrue(ui.findViewWithTag("setting1").isEnabled());
         ui.render(model.put("remembered",44));assertFalse(ui.findViewWithTag("setting1").isEnabled());
     }
+    @Test @Config(qualifiers="w1280dp-h800dp-mdpi",application=FlowControlTest.App.class)
+    public void autoReturnOnTablet() throws Exception{
+        FlowControlTest.App app=(FlowControlTest.App)org.robolectric.RuntimeEnvironment.getApplication();
+        app.control.active=true;
+        app.ready=true;
+        app.control.route.set(1);
+        app.control.sync(0,1);
+        start(false);
+        ui.findViewWithTag("automatic").performClick();
+        assertTrue(app.control.enabled);
+        assertNotNull(find(ui,"Mouse to PC 1"));
+        assertNotNull(find(ui,"Other apps"));
+        render(1280,800,"return");
+        ui.findViewWithTag("arm").performClick();
+        assertTrue(commands.contains("mouse1"));
+        ui.findViewWithTag("automatic").performClick();
+        assertFalse(app.control.enabled);
+        app.control.end();
+    }
     @Test @Config(qualifiers="w360dp-h780dp-mdpi")
     public void phone() throws Exception{
         start(true);

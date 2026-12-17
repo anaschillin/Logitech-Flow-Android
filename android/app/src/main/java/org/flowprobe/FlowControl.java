@@ -129,7 +129,10 @@ public final class FlowControl {
     boolean setEnabled(boolean on){
         if(on && (!active || !running || gate.get()!=1))return false;
         enabled=on;
-        if(!on)across=false;
+        if(!on){
+            across=false;
+            edge.hide();
+        }
         update();
         port.note(on?"Automatic switching enabled for this session":"Automatic switching off");
         return true;

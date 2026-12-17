@@ -518,6 +518,7 @@ public final class NativeDashboard extends LinearLayout {
         how.setText(control!=null && control.enabled?"Edge return switches the mouse only. Switch both applies to the channel buttons.":
             both&&(n("keysReady")==0||n("mouseReady")==0)?"Connect both devices on the tablet to switch them together.":
             both?"Either card switches both devices. Use their Easy-Switch buttons to return.":
+            n("mode")==2&&n("discoveryRunning")!=0?"Bluetooth reconnects on channel 3. Moving the mouse away keeps Flow running.":
             "After switching away, press the device’s Easy-Switch button to return to the tablet.");
     }
 

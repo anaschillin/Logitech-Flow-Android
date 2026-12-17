@@ -2,9 +2,9 @@
 
 Flow Probe is an experimental Android client for an MX Master 4 and MX Keys B. It combines manual Easy-Switch over Bluetooth with a one-PC Logitech Flow experiment. This independent project is unaffiliated with Logitech.
 
-## Using v0.17
+## Using v0.18
 
-**Home** has a card for each peripheral, a **Switch both** toggle and a persistent **Arm switching** button. An update signed with the same certificate keeps the existing tablet name and remembered PC. Use the tablet touchscreen when testing a switch.
+**Home** has a card for each peripheral, manual channel buttons and two switching modes. Install an update over the existing app with the same signing certificate to keep the tablet name and remembered PC.
 
 | Channel | Default label | Role |
 | --- | --- | --- |
@@ -12,10 +12,13 @@ Flow Probe is an experimental Android client for an MX Master 4 and MX Keys B. I
 | 2 | Work PC | Manual Bluetooth switch destination |
 | 3 | Tablet | Android destination for an incoming Flow request |
 
-- **Manual switching** works without a Flow session. Pair in Android first. Connect each device on its card and tap a channel that is already paired. The current channel is highlighted only when the device reports it. A request can temporarily disconnect the Bluetooth handle while the device is on another channel; returning to the app automatically retries the remembered pairing when it comes back to channel 3. Android cannot command an absent Bluetooth device.
+- **Manual switching** works without Flow. Connect each paired device on its card and tap an available channel. The channel is highlighted only after the device reports it. Moving to another host disconnects Bluetooth from the tablet. While Flow is running, Android waits for previously selected peripherals to return to channel 3. Outside a session use **Connect** when a device comes back.
 - **Switch both** checks both devices before sending separate requests. A partial switch is possible. Confirm the result on the device LEDs.
-- **Flow** shows the PC layout and session counters. With the mouse on channel 3, connect to Flow and wait for the listening status. Switch the mouse to channel 1 and open Flow on the PC. Once the layout is confirmed and compatible, tap **Arm switching**. Cross the shared edge within 60 seconds. Tap **Disarm** to cancel. Registration and heartbeat replies have been observed on hardware. A physical PC-to-tablet edge handoff remains experimental.
-- **Logs** keeps a bounded, timestamped event history and one current snapshot. Use **Copy logs** on Home or **Copy all** on Logs for a full report. **Copy summary** includes session and crossing counts. Share or save a UTF-8 text file using the Android picker. The Flow worker remains alive when the Activity loses focus; use the explicit stop control to end it. Copying works without leaving the app.
+- **Connect Flow** starts a connected-device service while the mouse is on tablet channel 3. Wait for the listener, then switch the mouse to PC 1. Use **Disconnect** in the app or the notification to end the session.
+- **Arm switching** accepts one incoming crossing within 60 seconds. PC-to-tablet movement was confirmed on hardware with v0.17.
+- **Auto switch** enables repeated crossings for this run. After the PC confirms a compatible layout, Windows can send the mouse to Android. Once the mouse reconnects and passes the identity check, hover for about half a second at the middle of the tablet edge facing PC 1. Flow Probe requests channel 1 directly over Bluetooth. This experimental return moves only the mouse. It does not reposition the Windows pointer. For a manual fallback tap **Mouse to PC 1**.
+- **Other apps** is optional. To use the return edge outside full-screen Flow Probe, grant display-over-other-apps access and tap **Other apps** again to show the green strip for this session. Hover on that strip to return. **Hide strip** removes it. The strip is six device-independent pixels wide and can intercept touches in that small area. Android may hide it over some screens.
+- **Logs** keeps a bounded, timestamped event history and one current snapshot. Use **Copy logs** on Home or **Copy all** on Logs for the full report. **Copy summary** includes connection and crossing counts. Sharing and saving a text file use the Android picker.
 - **Settings** saves the private PC address, tablet name, channel labels, exact Android paired names and appearance. Disconnect before saving changes. Forget the local PC fingerprint before changing an established PC address or tablet name.
 
 See [Testing with Windows](TESTING.md) for steps and the diagnostic counter guide.
@@ -48,8 +51,8 @@ Use your existing local sample file from the v0.12 personal-PC check. Sample col
 $env:FLOW_PC_IP = "192.168.42.23"
 $env:FLOW_SAMPLES = "$HOME\FlowPrivate\discovery_frames.json"
 $env:FLOW_SIGNING_KEY = "$HOME\FlowPrivate\debug-key.pem"
-python build.py Flow-Probe-v0.17.apk
-python verify_apk.py Flow-Probe-v0.17.apk $env:FLOW_SAMPLES
+python build.py Flow-Probe-v0.18.apk
+python verify_apk.py Flow-Probe-v0.18.apk $env:FLOW_SAMPLES
 ~~~
 
 By default the builder uses the release output under the local Android module. Set FLOW_UI_APK to the path to an unsigned UI package built from this revision if Gradle ran on a different machine. Build only from trusted source. The builder can create a development key for first installation. Reuse the original key and certificate to update an installation.
@@ -64,10 +67,10 @@ The app retains settings and the remembered peer fingerprint in private preferen
 
 | Path | Purpose |
 | --- | --- |
-| android/app | Native Material 3 UI, icons and Android view tests |
-| java/Host.java | Discovery, layout, heartbeat and one-shot reply |
+| android/app | Material 3 UI, foreground service, optional edge strip and Android tests |
+| java/Host.java | Directed discovery, reconnection, layout, heartbeats and PC crossing replies |
 | java/Dashboard.java | Profile validation, redaction and compact event journal |
-| screen.py, exports.py | Android lifecycle, UI state, command routing and local export |
+| screen.py, session_control.py, exports.py | Application lifecycle, Bluetooth return checks, command routing and local export |
 | bluetooth.py, manual.py | Independent Bluetooth connections and manual controls |
 | auth_probe.py, discovery.py | Paired-mouse verification and worker |
 | build.py, jvm.py, java/ReadClass.java | Local compiler, DEX assembly and APK packaging |

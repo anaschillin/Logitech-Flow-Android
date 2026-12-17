@@ -55,6 +55,11 @@ def main():
     flow=tap(settings,"Flow")
     find(flow,"Arm switching")
     print("PASS: installed and launched on Android, all four pages, clipboard action and disabled Arm.")
+    result=adb("install","-g","session-test.apk")
+    assert "Success" in result,result
+    report=adb("shell","am","instrument","-w","org.flowprobe.smoketest/.SessionSmoke")
+    assert "SERVICE_CHECK_PASSED" in report,report
+    print("PASS: foreground service survived Activity destruction and Disconnect stopped the simulated run.")
 
 
 if __name__=="__main__":

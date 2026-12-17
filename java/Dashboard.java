@@ -95,6 +95,7 @@ public final class Dashboard {
         if(message.isEmpty() || message.equals(last)) return;
         last=message;
         String level=message.matches("(?i).*(fail|error|timed out|could not|unavailable|interrupted|unsupported|invalid |conflict\\.|blocked |mismatch|rejected |status: [1-9]).*")?"ERROR":"INFO";
+        if(message.endsWith("Connection status: 19"))level="INFO";
         lines=lines+clock.format(new Date())+" ["+level+"] ["+category+"] "+message+"\n";
         if(lines.length()>24576) lines=lines.substring(lines.indexOf('\n',lines.length()-23552)+1);
     }
