@@ -20,7 +20,7 @@ B64=cls('android.util.Base64')
 BUFFER=cls('java.nio.ByteBuffer')
 CLOCK=cls('android.os.SystemClock')
 awf={n:F(AW,n,t) for n,t in [
-    ('key',BYTE), ('selector',BYTE), ('identity',BYTE), ('state',PSTATE), ('mode',I), ('stop',ATOMIC),
+    ('pc',STR), ('key',BYTE), ('selector',BYTE), ('identity',BYTE), ('state',PSTATE), ('mode',I), ('stop',ATOMIC),
     ('datagrams',I), ('selected',I), ('authenticated',I), ('rejected',I), ('errors',I),
     ('initiate',I), ('beacon',I), ('ping',I), ('other',I), ('sameMouse',I), ('channel1',I)]}
 f['authStage']=F(D,'authStage',I)
@@ -110,4 +110,4 @@ x.tries=[('try','tryend','catch')]
 x=m(AW,'<init>',V,[PSTATE,BYTE,BYTE,BYTE],6,0x10001);a=1
 x.call('d',OBJ,'<init>',V,[],[a]).put(2,a,awf['state']).put(3,a,awf['key'])
 x.put(4,a,awf['selector']).put(5,a,awf['identity']).get(0,2,pf['mode']).put(0,a,awf['mode'])
-x.get(0,2,pf['stop']).put(0,a,awf['stop']).ret()
+x.get(0,2,pf['stop']).put(0,a,awf['stop']).get(0,2,pf['pc']).put(0,a,awf['pc']).ret()

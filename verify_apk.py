@@ -14,8 +14,16 @@ from cryptography.hazmat.primitives.asymmetric import padding
 raw=Path(sys.argv[1]).read_bytes()
 with zipfile.ZipFile(io.BytesIO(raw)) as z:
     assert z.testzip() is None
-    assert set(z.namelist())=={"classes.dex","AndroidManifest.xml"}
-    d=z.read("classes.dex")
+    assert {"classes.dex","classes2.dex","AndroidManifest.xml","resources.arsc"} <= set(z.namelist())
+    assert len(set(z.namelist()))==len(z.namelist())
+    for name in ("classes2.dex","resources.arsc"):
+        info=z.getinfo(name)
+        pos=info.header_offset+30+sum(s.unpack_from("<HH",raw,info.header_offset+26))
+        assert info.compress_type==zipfile.ZIP_STORED and pos%4==0
+    primary=z.read("classes.dex")
+    for sym in [b"Lorg/flowprobe/NativeDashboard;",b"MaterialButton;",b"MaterialCardView;",b"MaterialSwitch;",b"NavigationRailView;",b"BottomNavigationView;",b"Arm switching",b"Copy all",b"Switch both"]:
+        assert sym in primary,sym
+    d=z.read("classes2.dex")
     xml=z.read("AndroidManifest.xml")
     assert "org.flowprobe.authprobe".encode("utf-16le") in xml
     assert "android.permission.INTERNET".encode("utf-16le") in xml
@@ -56,7 +64,7 @@ for part in (raw[:start],raw[cd:e],end):
         chunks.append(h.sha256(b"\xa5"+s.pack("<I",len(data))+data).digest())
 assert digest==h.sha256(b"\x5a"+s.pack("<I",len(chunks))+b"".join(chunks)).digest()
 print("PASS: ZIP integrity, manifest presence/length, DEX hashes and APK v2 signature/content digest.")
-print("No Android runtime verifier or hardware test was available.")
+print("This check covers the package. Runtime and hardware tests are separate.")
 
 # Additional package-identity and embedded sample checks for this release.
 def parse_manifest(data):
@@ -87,21 +95,32 @@ el=parse_manifest(xml)
 package=dict(el)['manifest']
 print('Package',package['package'],'version',package['versionName'],'code',package['versionCode'])
 print('Certificate SHA-256',h.sha256(certbytes).hexdigest())
-assert package['versionName']=='0.15'
-if package['versionName']=='0.15':
-    assert package['package']=='org.flowprobe.authprobe' and package['versionCode']==15
+assert package['versionName']=='0.19'
+if package['versionName']=='0.19':
+    assert package['package']=='org.flowprobe.authprobe' and package['versionCode']==19
     assert dict(el)['uses-sdk']=={'minSdkVersion':31,'targetSdkVersion':34}
     assert dict(el)['application']['allowBackup']==0
-    assert not any(name in ('receiver','service','provider') for name,_ in el)
+    assert dict(el)['application']['name']=='org.flowprobe.FlowState'
+    assert [a['name'] for k,a in el if k=='activity']==['org.flowprobe.MainActivity']
+    assert not any(name in ('receiver','provider') for name,_ in el)
+    service,=[a for k,a in el if k=='service']
+    assert service['name']=='org.flowprobe.FlowService' and service['exported']==0
+    assert service['foregroundServiceType']==16
     assert {a['name'] for k,a in el if k=='uses-permission'}=={
-        'android.permission.BLUETOOTH_CONNECT','android.permission.INTERNET'}
+        'android.permission.BLUETOOTH_CONNECT','android.permission.INTERNET',
+        'android.permission.FOREGROUND_SERVICE','android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE',
+        'android.permission.POST_NOTIFICATIONS','android.permission.SYSTEM_ALERT_WINDOW',
+        'org.flowprobe.authprobe.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'}
     assert b'DefaultAllocator' in d and b'SecureAllocator' not in d
-    assert b'Flow Probe   /   v0.15' in d
+    assert b'Flow Probe 0.19' in d
+    assert b'Lorg/flowprobe/FlowService;' in primary
+    for symbol in (b'FlowControl', b'returnDevices', b'offerKeyboard', b'keyboardReady', b'keyboardLast', b'keysRequested', b'keepDevices', b'flowControl'):
+        assert symbol in primary and symbol in d, symbol
     from verify_dex import validate
     validate(d)
-    for value in (b'ClientDeviceConnectPacket',b'ServerDeviceConnectPacket',b'SettingsPacket',b'HeartbeatPacket',b'peerHash',build_pc().encode("ascii")):
+    for value in (b'ClientDeviceConnectPacket',b'ServerDeviceConnectPacket',b'SettingsPacket',b'HeartbeatPacket',b'peerHash',b'InitiateFlowPacket',b'SetCurrentHostPacket',b'dispatchGenericMotionEvent',b'NativeDashboard',b'switchHost',b'setPrimaryClip',b'android.intent.action.CREATE_DOCUMENT',build_pc().encode("ascii")):
         assert value in d
-    for value in (TEST_PC.encode("ascii"),b'android/content/Clipboard',b'InitiateFlowPacket',b'SetCurrentHostPacket',b'255.255.255.255',b'--secret--'):
+    for value in (TEST_PC.encode("ascii"),b'getPrimaryClip',b'android/webkit/',b'SetOwnerPacket',b'android/accessibilityservice',b'255.255.255.255',b'--secret--'):
         assert value not in d
     if len(sys.argv)>2:
         import base64, json
@@ -113,4 +132,4 @@ if package['versionName']=='0.15':
         assert all(full.encode('ascii') not in d for full in values)
         assert base64.b64encode(base64.b64decode(values[0])[:32]) not in d
         print('PASS: 18 stripped encrypted envelopes verified against supplied personal-PC samples.')
-    print('PASS: v0.15 manifest, permissions, serializer and version.')
+    print('PASS: v0.19 manifest, permissions, serializer and version.')

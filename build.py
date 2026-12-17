@@ -30,21 +30,30 @@ D=cls('org.flowprobe.Session')
 RUN=cls('java.lang.Runnable')
 WINDOW=cls('android.view.Window')
 ATOMIC=cls('java.util.concurrent.atomic.AtomicBoolean')
-clazz(A,ACT,(CLICK,))
+GATE=cls('java.util.concurrent.atomic.AtomicInteger')
+ACTIONS=cls('java.util.function.BiFunction')
+clazz(A,ACT,(RUN,ACTIONS))
 clazz(C,GC)
 clazz(D,OBJ)
-clazz(PSTATE,APP)
+CONTROL=cls('org.flowprobe.FlowControl')
+PORT=cls('org.flowprobe.FlowControl$Port')
+clazz(PSTATE,APP,(PORT,))
 cf=F(C,'owner',D)
 f={n:F(D,n,t) for n,t in [
     ('gatt',BG),('ch',BC),('feature',I),('hosts',I),('current',I),('ready',I),('device',BD),
     ('state',PSTATE),('name',STR),('ticks',I),('hold',I),('identityFeature',I),
-    ('identityPending',I),('flowIdentity',BYTE)]}
+    ('identityPending',I),('flowIdentity',BYTE),('lastChannel',I),('requested',I)]}
 pf={n:F(PSTATE,n,t) for n,t in [
-    ('session',D),('handler',HAND),('activity',A),('history',STR),('status',STR),
+    ('session',D),('handler',HAND),('activity',A),('status',STR),('control',CONTROL),
     ('saved',STR),('live',STR),('mode',I),('authBusy',I),('stop',ATOMIC),
-    ('hostName',STR),('discoveryRunning',I)]}
-af={n:F(A,n,t) for n,t in [('state',PSTATE),('status',TV),('saved',TV),('live',TV),
-    ('log',TV),('savedBtn',BTN),('liveBtn',BTN),('stopBtn',BTN),('connectBtn',BTN),('hostBtn',BTN),('forgetBtn',BTN),('profile',TV),('forgetArmed',I),('nameBox',cls('android.widget.EditText'))]}
+    ('hostName',STR),('discoveryRunning',I),('handoff',GATE)]}
+PANEL=cls('org.flowprobe.NativeDashboard')
+DASH=cls('org.flowprobe.Dashboard')
+af={n:F(A,n,t) for n,t in [('state',PSTATE),('panel',PANEL),('wantKeys',I),('posted',I)]}
+for n,t in [('dashboard',DASH),('keyboard',D),('keyboardStatus',STR),('pc',STR)]:
+ pf[n]=F(PSTATE,n,t)
+for n,t in [('isKeys',I),('writing',I),('nextRead',BYTE),('authStage',I),('waiting',I),('attached',I)]:
+ f[n]=F(D,n,t)
 class Code:
  def __init__(self,c,n,r,p,regs,access=1):
   self.key=M(c,n,r,*p);self.regs=regs;self.ins=len(p)+(0 if access&8 else 1);self.access=access;self.ops=[];self.out=0;defs[self.key]=self;classes[c][2].append(self)
@@ -79,18 +88,10 @@ class Code:
   return self
 # concise helpers
 m=lambda c,n,r,p,regs,access=1:Code(c,n,r,p,regs,access)
-def ui(c,receiver,layout,text,tmp=0):
- c.new(tmp,TV).call('d',TV,'<init>',V,[CTX],[tmp,receiver]).string(tmp+1,text).call('v',TV,'setText',V,[CS],[tmp,tmp+1]).call('v',VG,'addView',V,[VIEW],[layout,tmp]);return c
-def button(c,a,layout,r,tmp,text,ident=None,tag=None):
- c.new(r,BTN).call('d',BTN,'<init>',V,[CTX],[r,a]).string(tmp,text).call('v',TV,'setText',V,[CS],[r,tmp]);
- if ident is not None:c.const(tmp,ident).call('v',VIEW,'setId',V,[I],[r,tmp])
- c.call('v',VIEW,'setOnClickListener',V,[CLICK],[r,a]).call('v',VG,'addView',V,[VIEW],[layout,r]);return c
-def vertical(c,a,r,tmp):return c.new(r,LL).call('d',LL,'<init>',V,[CTX],[r,a]).const(tmp,1).call('v',LL,'setOrientation',V,[I],[r,tmp])
-
 HOST=cls('org.flowprobe.Host')
 import jvm
 jvm.inject(globals())
-for module in ('screen','auth_probe','bluetooth','discovery'):
+for module in ('screen','session_control','manual','exports','auth_probe','bluetooth','discovery'):
  exec(compile((P/(module+'.py')).read_text(encoding='utf-8'),module+'.py','exec'))
 # Dex file writer. All references are sorted as specified by the DEX format.
 ss=sorted(strings); si={s:i for i,s in enumerate(ss)}; tt=sorted(types,key=si.get); ti={t:i for i,t in enumerate(tt)}
@@ -191,38 +192,6 @@ def dex():
   patch(co+cc.index(c)*32,u32(ti[c],1,ti[parent],tl[tuple(sorted(interfaces,key=ti.get))],0xffffffff,0,cd[-1],0))
  maps.append((0x2000,len(cd),cd[0]));align();mapoff=len(b);maps.append((0x1000,1,mapoff));maps.sort(key=lambda t:t[2]);b.extend(u32(len(maps))+b''.join(u16(t,0)+u32(n,o) for t,n,o in maps));
  patch(0,b'dex\n035\0'+b'\0'*24+u32(len(b),112,0x12345678,0,0,mapoff,len(ss),so,len(tt),to,len(pp),po,len(ff),fo,len(mm),mo,len(cc),co,len(b)-do,do));patch(12,h.sha1(b[32:]).digest());patch(8,u32(zlib.adler32(b[12:])&0xffffffff));return bytes(b)
-# Binary Android XML manifest. No resource table or proprietary assets required.
-NS='http://schemas.android.com/apk/res/android'; NA=0xffffffff
-res={'name':0x01010003,'label':0x01010001,'exported':0x01010010,'minSdkVersion':0x0101020c,'targetSdkVersion':0x01010270,'versionCode':0x0101021b,'versionName':0x0101021c,'allowBackup':0x01010280,'theme':0x01010000,'foregroundServiceType':0x01010599}
-# Android resource IDs in sorted order; all resource names first.
-xmlstr=list(sorted(res,key=res.get)); chunks=[]
-def xs(s):
- if s not in xmlstr:xmlstr.append(s)
- return xmlstr.index(s)
-def chunk(t,header,body):return u16(t,8+len(header))+u32(8+len(header)+len(body))+header+body
-def node(t,body):return chunk(t,u32(0,NA),body)
-def start(name,attrs=[]):
- a=[]
- for android,n,v in attrs:
-  ns=xs(NS) if android else NA;nameidx=xs(n)
-  if isinstance(v,bool):raw=NA;typ=18;data=0xffffffff if v else 0
-  elif isinstance(v,int):raw=NA;typ=16;data=v
-  elif isinstance(v,tuple):raw=NA;typ,data=v
-  else:raw=xs(v);typ=3;data=raw
-  a.append((res.get(n,0) if android else 0,u32(ns,nameidx,raw)+u16(8)+bytes([0,typ])+u32(data)))
- chunks.append(node(0x102,u32(NA,xs(name))+u16(20,20,len(a),0,0,0)+b''.join(v for _,v in sorted(a,key=lambda t:t[0]))))
-def end(name):chunks.append(node(0x103,u32(NA,xs(name))))
-def manifest():
- chunks.append(node(0x100,u32(xs('android'),xs(NS))))
- start('manifest',[(False,'package','org.flowprobe.authprobe'),(True,'versionCode',15),(True,'versionName','0.15')]);start('uses-sdk',[(True,'minSdkVersion',31),(True,'targetSdkVersion',34)]);end('uses-sdk');
- for permission in ['BLUETOOTH_CONNECT','INTERNET']:
-  start('uses-permission',[(True,'name','android.permission.'+permission)]);end('uses-permission')
- start('application',[(True,'name','org.flowprobe.FlowState'),(True,'label','Flow Probe'),(True,'allowBackup',False)]);start('activity',[(True,'name','org.flowprobe.MainActivity'),(True,'exported',True)]);start('intent-filter');start('action',[(True,'name','android.intent.action.MAIN')]);end('action');start('category',[(True,'name','android.intent.category.LAUNCHER')]);end('category');end('intent-filter');end('activity');end('application');end('manifest');chunks.append(node(0x101,u32(xs('android'),xs(NS))))
- # UTF16 pool; XML resource map only covers initial attribute names.
- data=bytearray();offs=[]
- for s in xmlstr:offs.append(len(data));data+=u16(len(s))+s.encode('utf-16le')+u16(0)
- data+=b'\0'*((-len(data))%4);pool=chunk(1,u32(len(xmlstr),0,0,28+4*len(xmlstr),0),u32(*offs)+data);rm=chunk(0x180,b'',u32(*(res[x] for x in xmlstr[:len(res)])));body=pool+rm+b''.join(chunks);return chunk(3,b'',body)
-# APK signature scheme v2; development signing key stored OUTSIDE distributed archive.
 def sign(raw):
  from cryptography import x509
  from cryptography.hazmat.primitives import hashes,serialization
@@ -240,7 +209,31 @@ def sign(raw):
  for part in parts:
   for i in range(0,len(part),1048576):p=part[i:i+1048576];dig.append(h.sha256(b'\xa5'+u32(len(p))+p).digest())
  digest=h.sha256(b'\x5a'+u32(len(dig))+b''.join(dig)).digest();lp=lambda x:u32(len(x))+x;alg=u32(0x103);sd=lp(lp(alg+lp(digest)))+lp(lp(cert.public_bytes(serialization.Encoding.DER)))+lp(b'');sig=key.sign(sd,padding.PKCS1v15(),hashes.SHA256());pub=key.public_key().public_bytes(serialization.Encoding.DER,serialization.PublicFormat.SubjectPublicKeyInfo);value=lp(lp(lp(sd)+lp(lp(alg+lp(sig)))+lp(pub)));pair=st.pack('<Q',4+len(value))+u32(0x7109871a)+value;size=len(pair)+24;block=st.pack('<Q',size)+pair+st.pack('<Q',size)+b'APK Sig Block 42';end=bytearray(raw[e:]);st.pack_into('<I',end,16,cd+len(block));return raw[:cd]+block+raw[cd:e]+end
+def package(template):
+ # Append in place to preserve AGP's alignment of resources.arsc and primary DEX.
+ # A synthetic host and the template are used for CI. Local builds use the
+ # validated, single-PC configuration supplied before assembling classes2.dex.
+ tmp=io.BytesIO(Path(template).read_bytes())
+ with zipfile.ZipFile(tmp,'a') as z:
+  if 'classes2.dex' in z.namelist() or z.testzip() is not None:
+   raise ValueError('Expected a fresh unsigned Android UI package')
+  primary=z.read('classes.dex')
+  if b'Lorg/flowprobe/NativeDashboard;' not in primary or b'MaterialButton;' not in primary:
+   raise ValueError('Missing native dashboard or Material components')
+  if not all(name in primary for name in (b'Lorg/flowprobe/FlowService;', b'Lorg/flowprobe/FlowControl$Port;', b'Lorg/flowprobe/ReturnEdge;', b'offerKeyboard', b'returnDevices', b'keysRequested')):
+   raise ValueError('The Android shell is out of date. Rebuild the v0.19 foreground service and dashboard.')
+  info=zipfile.ZipInfo('classes2.dex')
+  # Keep both DEX files uncompressed and four-byte aligned.
+  offset=z.start_dir+30+len(info.filename)
+  if offset%4:
+   padding=(-offset)%4
+   info.extra=u16(0xffff,padding)+bytes(padding)
+  z.writestr(info,dex())
+ return sign(tmp.getvalue())
+
 if __name__=='__main__':
- tmp=io.BytesIO()
- with zipfile.ZipFile(tmp,'w',zipfile.ZIP_DEFLATED) as z:z.writestr('AndroidManifest.xml',manifest());z.writestr('classes.dex',dex())
- O.write_bytes(sign(tmp.getvalue()));print(f'{O}: {O.stat().st_size} bytes; SHA-256 {h.sha256(O.read_bytes()).hexdigest()}')
+ template=Path(os.environ.get('FLOW_UI_APK',str(P/'android/app/build/outputs/apk/release/app-release-unsigned.apk')))
+ if not template.is_file():
+  raise SystemExit('Build the native dashboard first or set FLOW_UI_APK to the unsigned UI package.')
+ O.write_bytes(package(template))
+ print(f'{O}: {O.stat().st_size} bytes; SHA-256 {h.sha256(O.read_bytes()).hexdigest()}')

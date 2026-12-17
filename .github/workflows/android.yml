@@ -1,0 +1,58 @@
+name: Android verification
+on:
+  push:
+    branches: [main, 'feature/v0.17-dashboard']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - run: python -m unittest -v
+      - uses: gradle/actions/setup-gradle@v4
+        if: hashFiles('android/settings.gradle') != ''
+        with:
+          gradle-version: '8.9'
+      - name: Compile Android UI with synthetic configuration
+        if: hashFiles('android/settings.gradle') != ''
+        run: gradle -p android :app:assembleRelease :app:testReleaseUnitTest --no-daemon --stacktrace
+      - name: Store rendered test layouts
+        if: always() && hashFiles('android/app/build/previews/*.png') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-previews
+          path: android/app/build/previews/*.png
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('android/settings.gradle') != ''
+        with:
+          name: android-unsigned
+          path: android/app/build/outputs/apk/release/*-unsigned.apk
+          if-no-files-found: error
+          retention-days: 5
+      - name: Verify combined APK using synthetic samples and a temporary key
+        run: |
+          python ci/synthetic_build.py
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose synthetic.apk
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c 4 synthetic.apk
+      - name: Test the combined APK on Android 14
+        if: github.event_name == 'push'
+        run: bash ci/emulator.sh

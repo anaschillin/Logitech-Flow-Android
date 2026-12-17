@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.flowprobe.smoketest">
+    <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="34"/>
+    <application android:label="Flow service test"/>
+    <instrumentation android:name="org.flowprobe.smoketest.SessionSmoke"
+        android:targetPackage="org.flowprobe.authprobe"/>
+</manifest>

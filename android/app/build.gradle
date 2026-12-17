@@ -1,0 +1,37 @@
+plugins {
+    id 'com.android.application' version '8.7.3'
+}
+
+android {
+    namespace 'org.flowprobe'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'org.flowprobe.authprobe'
+        minSdk 31
+        targetSdk 34
+        versionCode 19
+        versionName '0.19'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    buildTypes {
+        release { minifyEnabled false }
+    }
+    testOptions.unitTests.includeAndroidResources = true
+}
+
+dependencies {
+    implementation 'com.google.android.material:material:1.13.0'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
+}
+
+tasks.withType(Test).configureEach {
+    // Use the same Maven Central endpoint as Gradle for Robolectric's SDK jars.
+    systemProperty 'robolectric.dependency.repo.url', 'https://repo.maven.apache.org/maven2'
+    testLogging { exceptionFormat "full" }
+}

@@ -20,16 +20,17 @@ def compile_host(root, output, tests=False, pc=TEST_PC):
         raise ValueError("Expected a single test PC address in Host.java")
     host = output / "Host.java"
     host.write_text(source.replace(marker, marker.replace(TEST_PC, pc)), encoding="utf-8")
-    inputs = [host, java / "AuthWorker.java"]
+    inputs = [host, java / "AuthWorker.java", java / "Dashboard.java"]
     if tests:
-        inputs.append(java / "HostTest.java")
+        inputs.extend([java / "HostTest.java", java / "DashboardTest.java"])
     run(compiler+['-source','8','-target','8','-Xlint:-options','-g:none','-d',str(output)]+list(map(str, inputs)))
     if tests:
         run(['java','-XX:-UsePerfData','-ea','-cp',str(output),'org.flowprobe.HostTest'])
+        run(['java','-XX:-UsePerfData','-ea','-cp',str(output),'org.flowprobe.DashboardTest'])
         return
     run(compiler+exports+['-d',str(output),str(java/'ReadClass.java')])
-    return subprocess.check_output(['java','-XX:-UsePerfData',*exports,'-cp',str(output),'ReadClass',
-                                    str(output/'org/flowprobe/Host.class')],text=True)
+    return ''.join(subprocess.check_output(['java','-XX:-UsePerfData',*exports,'-cp',str(output),'ReadClass',
+                                    str(output/('org/flowprobe/'+name+'.class'))],text=True) for name in ('Host','Dashboard'))
 
 def _signature(desc):
     args,ret=desc[1:].split(')')
