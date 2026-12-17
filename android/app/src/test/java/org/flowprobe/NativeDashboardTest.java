@@ -104,6 +104,27 @@ public class NativeDashboardTest {
         render(1280,800,"return");
         ui.findViewWithTag("arm").performClick();
         assertTrue(commands.contains("mouse1"));
+        ui.findViewWithTag("linked").performClick();
+        assertTrue(app.control.both);
+        ui.render(model.put("snapshot",LAYOUT.replace("Keyboard link off","Keyboard 3 mapped")));
+        assertNotNull(find(ui,"Both to PC 1"));
+        assertNotNull(find(ui,"Both on tablet"));
+        render(1280,800,"linked");
+        ui.findViewWithTag("arm").performClick();
+        assertTrue(commands.contains("both1"));
+        ui.render(model.put("keys",0).put("keysReady",0).put("keysLast",3).put("keysRequested",1)
+            .put("keyboardStatus","Away · Waiting for channel 3."));
+        assertFalse(ui.findViewWithTag("arm").isEnabled());
+        assertFalse(ui.findViewWithTag("keys3").isSelected());
+        assertFalse(ui.findViewWithTag("keys1").isSelected());
+        assertTrue(ui.findViewWithTag("mouse3").isSelected());
+        assertNotNull(find(ui,"Live · Channel 3"));
+        assertNotNull(find(ui,"Requested 1 · Last seen on 3"));
+        render(1280,800,"waiting");
+        ui.render(model.put("keys",3).put("keysReady",1).put("keysRequested",0));
+        assertEquals(View.GONE,ui.findViewWithTag("keysHistory").getVisibility());
+        assertTrue(ui.findViewWithTag("arm").isEnabled());
+        ui.findViewWithTag("linked").performClick();
         ui.findViewWithTag("automatic").performClick();
         assertFalse(app.control.enabled);
         app.control.end();

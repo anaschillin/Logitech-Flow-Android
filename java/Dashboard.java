@@ -148,7 +148,7 @@ public final class Dashboard {
         lines=""; last=""; saved="";
     }
     String summary() {
-        String out="Flow Probe 0.18\n";
+        String out="Flow Probe 0.19\n";
         if(snapshot.isEmpty()) return out+(saved.isEmpty()?"No Flow session yet.":saved);
         if(!snapshot.contains("\nEdge=")) return out+snapshot;
         return out+line(snapshot,0)+"\n"+line(snapshot,1)+"\n"+line(snapshot,2)+"\n"+lastLayout+
@@ -157,7 +157,7 @@ public final class Dashboard {
             (lastIssue.isEmpty()?"":"\nLast issue = "+lastIssue);
     }
     String exportText() {
-        return "Flow Probe 0.18 · Diagnostics\n"+lines+
+        return "Flow Probe 0.19 · Diagnostics\n"+lines+
             (saved.isEmpty()?"":"\nSaved check\n"+saved+"\n")+
             (snapshot.isEmpty()?"":"\nLatest status\n"+snapshot+"\n");
     }

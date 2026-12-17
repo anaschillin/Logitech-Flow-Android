@@ -95,9 +95,9 @@ el=parse_manifest(xml)
 package=dict(el)['manifest']
 print('Package',package['package'],'version',package['versionName'],'code',package['versionCode'])
 print('Certificate SHA-256',h.sha256(certbytes).hexdigest())
-assert package['versionName']=='0.18'
-if package['versionName']=='0.18':
-    assert package['package']=='org.flowprobe.authprobe' and package['versionCode']==18
+assert package['versionName']=='0.19'
+if package['versionName']=='0.19':
+    assert package['package']=='org.flowprobe.authprobe' and package['versionCode']==19
     assert dict(el)['uses-sdk']=={'minSdkVersion':31,'targetSdkVersion':34}
     assert dict(el)['application']['allowBackup']==0
     assert dict(el)['application']['name']=='org.flowprobe.FlowState'
@@ -112,9 +112,9 @@ if package['versionName']=='0.18':
         'android.permission.POST_NOTIFICATIONS','android.permission.SYSTEM_ALERT_WINDOW',
         'org.flowprobe.authprobe.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'}
     assert b'DefaultAllocator' in d and b'SecureAllocator' not in d
-    assert b'Flow Probe 0.18' in d
+    assert b'Flow Probe 0.19' in d
     assert b'Lorg/flowprobe/FlowService;' in primary
-    for symbol in (b'FlowControl', b'returnMouse', b'keepDevices', b'flowControl'):
+    for symbol in (b'FlowControl', b'returnDevices', b'offerKeyboard', b'keyboardReady', b'keyboardLast', b'keysRequested', b'keepDevices', b'flowControl'):
         assert symbol in primary and symbol in d, symbol
     from verify_dex import validate
     validate(d)
@@ -132,4 +132,4 @@ if package['versionName']=='0.18':
         assert all(full.encode('ascii') not in d for full in values)
         assert base64.b64encode(base64.b64decode(values[0])[:32]) not in d
         print('PASS: 18 stripped encrypted envelopes verified against supplied personal-PC samples.')
-    print('PASS: v0.18 manifest, permissions, serializer and version.')
+    print('PASS: v0.19 manifest, permissions, serializer and version.')

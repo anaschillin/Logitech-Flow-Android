@@ -7,6 +7,7 @@ from test_auth_probe import Fake, VM
 class SwitchTests(unittest.TestCase):
     def setUp(self):
         self.vm=VM()
+        self.vm.order=[]
 
     def device(self, **overrides):
         values=dict(gatt=1,ch=1,ready=1,feature=14,hosts=3,current=2)
@@ -77,6 +78,7 @@ class SwitchTests(unittest.TestCase):
         self.assertEqual(self.mouse.requests,[(14,27,1,0)])
         self.assertEqual(self.keys.requests,self.mouse.requests)
         self.assertEqual(self.events.messages,['Switch both to channel 2'])
+        self.assertEqual(self.vm.order,[self.keys,self.mouse])
 
     def test_individual_operation_is_independent(self):
         self.manual(1,0,ready=0)
@@ -92,22 +94,24 @@ class SwitchTests(unittest.TestCase):
             self.assertFalse(self.mouse.requests or self.keys.requests)
             self.assertFalse(self.events.messages)
 
-    def edge(self, route=1, expected=1, gate=6, enabled=1, stop=0, working=1, busy=0, **mouse):
+    def edge(self, route=1, expected=1, gate=6, enabled=1, stop=0, working=1, busy=0, both=0, keyboard=None, refuse=False, **mouse):
         self.mouse=self.device(**dict({'flowIdentity':b'fake'},**mouse))
-        self.keys=self.device(isKeys=1)
-        control=Fake({b.F(b.CONTROL,'route',b.GATE):SimpleNamespace(value=route),
+        self.keys=self.device(**dict({'isKeys':1},**(keyboard or {})))
+        self.keys.refuse=refuse
+        control=Fake({b.F(b.CONTROL,'both',b.Z):both,
+                      b.F(b.CONTROL,'route',b.GATE):SimpleNamespace(value=route),
                       b.F(b.CONTROL,'automatic',b.ATOMIC):SimpleNamespace(value=enabled)})
         state=Fake({b.pf['session']:self.mouse, b.pf['keyboard']:self.keys, b.pf['mode']:2,
                     b.pf['handoff']:SimpleNamespace(value=gate), b.pf['authBusy']:busy,
                     b.pf['stop']:SimpleNamespace(value=stop), b.pf['control']:control,
                     b.pf['discoveryRunning']:working})
         self.state=state
-        return self.vm.run('returnMouse',state,expected)
+        return self.vm.run('returnDevices',state,expected)
 
     def test_local_return_is_mouse_only_to_pc_one_once(self):
         for side in (1,2,3,4,9,10,11,12):
             self.assertTrue(self.edge(route=side,expected=side))
-            self.assertFalse(self.vm.run('returnMouse',self.state,side))
+            self.assertFalse(self.vm.run('returnDevices',self.state,side))
             self.assertEqual(self.mouse.requests,[(14,27,0,0)])
             self.assertFalse(self.keys.requests)
 
@@ -119,3 +123,56 @@ class SwitchTests(unittest.TestCase):
                       *(dict(gate=i) for i in (0,1,2,3,4,5,7))):
             self.assertFalse(self.edge(**state),state)
             self.assertFalse(self.mouse.requests or self.keys.requests,state)
+
+    def test_return_follows_switch_both_for_all_edges(self):
+        for side in (1,2,3,4,9,10,11,12):
+            self.vm.order.clear()
+            self.assertTrue(self.edge(route=side,expected=side,both=1,keyboard={'feature':9}))
+            self.assertEqual(self.keys.requests,[(9,27,0,0)])
+            self.assertEqual(self.mouse.requests,[(14,27,0,0)])
+            self.assertEqual(self.vm.order,[self.keys,self.mouse])
+            self.assertFalse(self.vm.run('returnDevices',self.state,side))
+            self.assertEqual(self.vm.order,[self.keys,self.mouse])
+
+    def test_linked_return_requires_two_current_tablet_reports(self):
+        for keys in (dict(current=1),dict(hold=1),dict(ch=0),dict(hosts=0),
+                     dict(ready=0),dict(feature=0),dict(writing=1),dict(gatt=0),
+                     dict(nextRead=1),dict(isKeys=0),dict(authStage=1)):
+            self.assertFalse(self.edge(both=1,keyboard=dict(lastChannel=3,**keys)),keys)
+            self.assertFalse(self.keys.requests or self.mouse.requests)
+        self.assertFalse(self.edge(both=1,flowIdentity=0))
+        self.assertFalse(self.keys.requests or self.mouse.requests)
+        self.assertFalse(self.edge(both=1,refuse=True))
+        self.assertFalse(self.mouse.requests)
+        self.assertFalse(self.keys.fields.get(b.f['requested']))
+        self.assertTrue(self.edge(both=0,keyboard=dict(ready=0)))
+
+    def test_history_is_not_a_live_reading(self):
+        d=self.device(isKeys=1,hosts=0)
+        info=bytearray([14,11,3,2])+bytearray(14)
+        self.vm.run('received',d,info)
+        self.assertEqual(self.vm.run('channel',d),3)
+        self.assertEqual(d.fields[b.f['lastChannel']],3)
+        self.assertTrue(self.vm.run('switchHost',d,0))
+        self.assertEqual(d.fields[b.f['requested']],1)
+        self.vm.run('received',d,info)  # delayed response on the old link
+        self.assertEqual(self.vm.run('channel',d),0)
+        self.assertEqual(d.fields[b.f['requested']],1)
+        d.fields[b.f['ready']]=0
+        d.fields[b.f['hold']]=0
+        self.vm.run('received',d,info)
+        self.assertEqual(self.vm.run('channel',d),0)
+        d.fields[b.f['ready']]=1
+        for invalid in ([14,11,3,3],[14,11,4,1],[12,11,2,1],[14,11,0,0]):
+            self.vm.run('received',d,bytearray(invalid))
+            self.assertEqual(self.vm.run('channel',d),0)
+        self.vm.run('received',d,info)
+        self.assertEqual(self.vm.run('channel',d),3)
+        self.assertEqual(d.fields[b.f['requested']],0)
+        self.assertFalse(any(cmd[1]==12 for cmd in d.requests))
+
+    def test_fresh_launch_checks_both_configured_peripherals(self):
+        ops=next(c.ops for k,c in b.defs.items() if k[:2]==(b.A,'selectDevices'))
+        scans=[op for op in ops if op[0]=='call' and op[2][:2]==(b.A,'scan')]
+        self.assertEqual(len(scans),3)
+        self.assertTrue(any(op[0]=='call' and op[2][:2]==(b.D,'query') for op in ops))

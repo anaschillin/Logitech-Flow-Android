@@ -594,6 +594,42 @@ public class HostTest {
         System.out.println("PASS: four edges, blocked control markers, invalid positions, wrong session, settings conflict, unlisted tablet and keyboard channel mismatch.");
     }
 
+    static void keyboardMapping()throws Exception{
+        // Put the tablet first to catch an accidental claim of a later PC's slot.
+        for(int n=0;n<9;n++){
+            Clock h=ready();
+            ByteArrayOutputStream out=new ByteArrayOutputStream();
+            h.offerKeyboard.set(n!=1);
+            emit(h,out,connect());out.reset();
+            byte[] options={1,0,1,0,0,1,0,0,0,10,0,0,0,5};
+            if(n==2) options[5]=0;
+            if(n==6) options[0]=0;
+            byte[] pc=row(0,0,"LAB-PC",1), other=row(1,n==3?2:1,"OTHER",1);
+            int original=n==4?1:n==5?2:-1;
+            int enabled=n==7?0:1;
+            byte[] tab=row(2,original,n==8?"":TABLET,n==8?0:enabled);
+            byte[] body=cat(str("horizontal"),options,tab,pc,other);
+            emit(h,out,inner("SettingsPacket",cat(UNIT,u32(0),u32(20),body)));
+            boolean offer=n==0 || n==8;
+            byte[] returned=decodeDevice(out.toByteArray(),h.sessionKey,h.guid,1,"SettingsPacket");
+            assert Arrays.equals(returned,cat(UNIT,u32(2),u32(21),str("horizontal"),options,
+                    row(2,offer?2:original,TABLET,enabled),pc,other));
+            assert h.targetKeyboard==original;
+            assert h.edgeHint.contains("Keyboard 3 requested")==offer;
+            assert h.edgeHint.contains("Keyboard 3 mapped")==(n==5);
+            assert h.edgeHint.contains("mapping conflict")==(n==3 || n==4);
+            if(!offer)continue;
+            out.reset();h.now+=1000L;
+            emit(h,out,inner("SettingsPacket",cat(UNIT,u32(0),u32(21),body)));
+            assert out.size()==0 && h.targetKeyboard==-1;
+            h.now+=1000L;
+            emit(h,out,inner("SettingsPacket",cat(UNIT,u32(0),u32(22),str("horizontal"),options,
+                    row(2,2,TABLET,1),pc,other)));
+            assert out.size()==0 && h.targetKeyboard==2 && h.edgeHint.contains("Keyboard 3 mapped");
+            assert h.handoff.get()==1;
+        }
+        System.out.println("PASS: linked tablet keyboard proposal, PC confirmation, conflict handling and echo suppression.");
+    }
     static void persistentFlow()throws Exception{
         Clock h=ready();
         h.now=6*60*60*1000L;
@@ -690,6 +726,6 @@ public class HostTest {
     }
     public static void main(String[] args)throws Exception {
         if(!HostTest.class.desiredAssertionStatus())throw new AssertionError("Use -ea");
-        discovery();exchange(false);exchange(true);failures();registration();rejected();duration();resume();loopbackRegistration();auditClock();edgeTest();edgeSafety();persistentFlow();
+        discovery();exchange(false);exchange(true);failures();registration();rejected();duration();resume();loopbackRegistration();auditClock();edgeTest();edgeSafety();persistentFlow();keyboardMapping();
     }
 }

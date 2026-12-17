@@ -42,7 +42,7 @@ cf=F(C,'owner',D)
 f={n:F(D,n,t) for n,t in [
     ('gatt',BG),('ch',BC),('feature',I),('hosts',I),('current',I),('ready',I),('device',BD),
     ('state',PSTATE),('name',STR),('ticks',I),('hold',I),('identityFeature',I),
-    ('identityPending',I),('flowIdentity',BYTE)]}
+    ('identityPending',I),('flowIdentity',BYTE),('lastChannel',I),('requested',I)]}
 pf={n:F(PSTATE,n,t) for n,t in [
     ('session',D),('handler',HAND),('activity',A),('status',STR),('control',CONTROL),
     ('saved',STR),('live',STR),('mode',I),('authBusy',I),('stop',ATOMIC),
@@ -220,8 +220,8 @@ def package(template):
   primary=z.read('classes.dex')
   if b'Lorg/flowprobe/NativeDashboard;' not in primary or b'MaterialButton;' not in primary:
    raise ValueError('Missing native dashboard or Material components')
-  if not all(name in primary for name in (b'Lorg/flowprobe/FlowService;', b'Lorg/flowprobe/FlowControl$Port;', b'Lorg/flowprobe/ReturnEdge;')):
-   raise ValueError('The Android shell is out of date. Rebuild the v0.18 foreground service and dashboard.')
+  if not all(name in primary for name in (b'Lorg/flowprobe/FlowService;', b'Lorg/flowprobe/FlowControl$Port;', b'Lorg/flowprobe/ReturnEdge;', b'offerKeyboard', b'returnDevices', b'keysRequested')):
+   raise ValueError('The Android shell is out of date. Rebuild the v0.19 foreground service and dashboard.')
   info=zipfile.ZipInfo('classes2.dex')
   # Keep both DEX files uncompressed and four-byte aligned.
   offset=z.start_dir+30+len(info.filename)

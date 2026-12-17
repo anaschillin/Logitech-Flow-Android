@@ -522,6 +522,7 @@ public class Host {
     AtomicInteger handoff=new AtomicInteger();
     AtomicInteger route=new AtomicInteger();
     AtomicBoolean automatic=new AtomicBoolean();
+    AtomicBoolean offerKeyboard=new AtomicBoolean();
     int btArrivals;
     int edgeRx, edgeAck, edgeBlocked, edgeInvalid, arrived, noMotion;
     int flowOn, ctrl, linked, targetKeyboard=-1, pcPosition;
@@ -709,8 +710,8 @@ public class Host {
         lastEvent="Device connected";
         update();
     }
-    // The PC is authoritative for layout, row order, keyboard mapping and options.
-    // An acknowledgement changes only the sender, revision and an empty tablet slot.
+    // Only the tablet row may be completed. Never change PC rows, replace
+    // an assigned keyboard channel, or enable Keyboard Link on the user's PC.
     byte[] followLayout(ByteBuffer data) throws Exception {
         stage="Layout sender";
         expectPC(data);
@@ -734,6 +735,8 @@ public class Host {
         boolean removed=false;
         boolean pcRow=false;
         int pcIndex=0, pcActive=0, tabletActive=0, keyboardTarget=-1;
+        int keyOffset=-1;
+        boolean compatibleKeys=true;
         for (int n=0;n<3;n++) {
             stage="Layout row "+(n+1);
             int channel=data.getInt();
@@ -750,6 +753,7 @@ public class Host {
                 pcActive=enabled;
             }
             if(channel!=2 && equalsText(name,hostName)) occupied=true;
+            if(channel!=2 && keyboard!=-1 && keyboard!=channel) compatibleKeys=false;
             if(channel==2) {
                 position=n+1;
                 tabletActive=enabled;
@@ -762,6 +766,7 @@ public class Host {
                 }
             }
             fields.writeInt(channel);
+            if(channel==2) keyOffset=next.size();
             fields.writeInt(keyboard);
             blob(next,name);
             fields.writeByte(enabled);
@@ -796,8 +801,8 @@ public class Host {
         flowOn=options[0];ctrl=options[1];linked=options[5];
         layout=orientationLabel(orientation)+" / PC position "+pcPosition+" / tablet position "+row;
         edgeHint=(ctrl==1?"Hold Ctrl + edge":"Move to edge")
-            +(linked==0?" / Keyboard link off":targetKeyboard==2?
-                " / Windows may also move the linked keyboard":" / Keyboard link on");
+            +(linked==0?" / Keyboard link off":targetKeyboard==2?" / Keyboard 3 mapped":
+                targetKeyboard!=-1 || !compatibleKeys?" / Keyboard mapping conflict":" / Keyboard unmapped");
         edgeHint=edgeHint+" / Enabled="+flowOn+","+peerEnabled+","+tabletEnabled;
         if(matches) {
             confirmed++;
@@ -812,11 +817,19 @@ public class Host {
         readyForEdge();
         long rev=Integer.toUnsignedLong(revision);
         byte[] proposed=next.toByteArray();
+        // In this layout the tablet is slot 2 on the wire. The main thread
+        // permits a proposal only after reading channel 3 from its keyboard.
+        // Leave targetKeyboard untouched until Windows sends its own mapping.
+        boolean offer=offerKeyboard.get() && linked==1 && keyboardTarget==-1 &&
+                compatibleKeys && flowOn==1 && pcActive==1 && (!matches || tabletActive==1);
+        if(offer) ByteBuffer.wrap(proposed).putInt(keyOffset,2);
         MessageDigest sha=MessageDigest.getInstance("SHA-256");
         sha.update(proposed,16,proposed.length-16);
         byte[] token=sha.digest();
         boolean alreadySeen=rev<=lastSettings || Arrays.equals(lastLayout,token);
         lastSettings=rev;
+        if(offer && Arrays.equals(lastLayout,token))
+            edgeHint=edgeHint+" / Keyboard 3 requested";
         if(alreadySeen || (lastReply>=0 && elapsed()-lastReply<600L)) {
             skipped++;
             wipe(proposed);
@@ -825,6 +838,7 @@ public class Host {
         // One acknowledgement per changed layout. Never re-ack a counter-only echo.
         lastLayout=token;
         lastReply=elapsed();
+        if(offer) edgeHint=edgeHint+" / Keyboard 3 requested";
         ByteBuffer.wrap(proposed).putInt(12,revision+1);
         return proposed;
     }

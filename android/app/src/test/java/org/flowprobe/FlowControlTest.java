@@ -24,7 +24,8 @@ public class FlowControlTest {
     public static class App extends Application implements FlowControl.Port {
         FlowControl control;
         int returns,stops,retries,closed;
-        boolean ready;
+        boolean ready,keysReady;
+        int keysLast;
         public void onCreate(){
             super.onCreate();
             control=new FlowControl(this,new AtomicInteger(1));
@@ -35,7 +36,9 @@ public class FlowControlTest {
         public void releaseWaiting(){closed++;}
         public void note(String value){}
         public boolean mouseReady(){return ready;}
-        public boolean returnMouse(int side){
+        public boolean keyboardReady(){return keysReady;}
+        public int keyboardLast(){return keysLast;}
+        public boolean returnDevices(int side){
             assertEquals(6,control.gate.get());
             assertEquals(1,side);
             returns++;
@@ -73,6 +76,43 @@ public class FlowControlTest {
         assertEquals(1,app.stops);
         assertEquals(1,app.closed);
         lifecycle.destroy();
+    }
+    @Test public void linkedEdgeWaitsForBothEvenWhenTheMouseArrivesFirst(){
+        flow.active=true;
+        app.ready=true;
+        flow.sync(0,1);
+        assertTrue(flow.setEnabled(true));
+        flow.setBoth(true);
+        assertFalse(flow.offerKeyboard.get());
+        flow.gate.set(3);
+        flow.update();
+        assertEquals(7,flow.gate.get());
+        flow.gate.set(1);
+        advance(1500);
+        flow.requestReturn(1);
+        assertEquals(0,app.returns);
+        app.keysLast=3;
+        app.keysReady=true;
+        flow.sync(0,1);
+        assertTrue(flow.offerKeyboard.get());
+        assertFalse(flow.canReturn(1));
+        advance(1300);
+        assertTrue(flow.canReturn(1));
+        app.keysReady=false;
+        flow.requestReturn(1);
+        assertEquals(0,app.returns);
+        flow.sync(0,1);
+        assertTrue(flow.offerKeyboard.get());
+        app.keysReady=true;
+        flow.sync(0,1);
+        advance(1300);
+        flow.requestReturn(1);
+        assertEquals(1,app.returns);
+        assertEquals(1,flow.gate.get());
+        assertTrue(new FlowControl(app,new AtomicInteger(0)).both);
+        flow.setBoth(false);
+        assertFalse(flow.offerKeyboard.get());
+        flow.end();
     }
     @Test public void dashboardCanEnableAutoAndCancelPendingReturn() throws Exception {
         Activity activity=Robolectric.buildActivity(Activity.class).setup().get();

@@ -22,6 +22,20 @@ public final class SessionSmoke extends Instrumentation {
         try{
             Class<?> type=state.getClass();
             control=type.getMethod("flowControl").invoke(state);
+            // A synthetic host report may supply history for a verified tablet
+            // slot. No GATT object is present, so it can never permit a write.
+            Object keys=type.getField("keyboard").get(state);
+            check(keys!=null,"Missing keyboard session");
+            Class<?> session=keys.getClass();
+            check(session.getField("isKeys").getInt(keys)==1,"Wrong device role");
+            session.getField("feature").setInt(keys,9);
+            session.getField("ready").setInt(keys,1);
+            session.getMethod("received",byte[].class).invoke(keys,new byte[]{9,11,3,2});
+            check((Integer)type.getMethod("keyboardLast").invoke(state)==3,"Keyboard channel report");
+            check(!(Boolean)type.getMethod("keyboardReady").invoke(state),"History authorised a write");
+            check(!(Boolean)type.getMethod("returnDevices",int.class).invoke(state,1),"Unguarded return");
+            session.getMethod("disconnect").invoke(keys);
+            check((Integer)type.getMethod("keyboardLast").invoke(state)==3,"Lost last channel");
             type.getField("mode").setInt(state,2);
             type.getField("stop").set(state,new AtomicBoolean());
             type.getField("discoveryRunning").setInt(state,1);

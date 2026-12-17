@@ -35,7 +35,7 @@ def signed(v, bits):
 
 class VM:
     def run(self, name, owner, *args):
-        owners=(b.A,) if name=='manual' else (b.PSTATE,) if name in ('returnMouse','mouseReady') else (b.D,b.AW)
+        owners=(b.A,) if name=='manual' else (b.PSTATE,) if name in ('returnDevices','mouseReady','keyboardReady','keyboardLast') else (b.D,b.AW)
         method = next(m for k,m in b.defs.items() if k[0] in owners and k[1]==name)
         regs=[0]*method.regs
         regs[method.regs-method.ins:]=[owner,*args]
@@ -98,7 +98,7 @@ class VM:
                     elif func=='array':result=v[0].data
                     else:raise AssertionError(func)
                 elif typ==b.A and func=='allowed':result=True
-                elif typ==b.PSTATE and func=='mouseReady':result=self.run(func,*v)
+                elif typ==b.PSTATE and func in ('mouseReady','keyboardReady','keyboardLast'):result=self.run(func,*v)
                 elif typ in (b.GATE,b.ATOMIC):
                     if func=='get':result=v[0].value
                     elif func=='compareAndSet':
@@ -159,7 +159,9 @@ class VM:
                     elif func=='writeFailed':v[0].messages.append('failed')
                     elif func=='send':
                         v[0].requests.append(tuple(v[1:]))
-                        if v[2]==0x1b:v[0].fields[b.f['writing']]=1
+                        if v[2]==0x1b:
+                            if hasattr(self,'order'):self.order.append(v[0])
+                            if not getattr(v[0],'refuse',False):v[0].fields[b.f['writing']]=1
                     elif func=='beginAuthScan':v[0].copied=bytes(v[1])
                     elif func=='clearAuth':v[0].fields[b.f['authStage']]=0
                     else:raise AssertionError(func)
@@ -214,7 +216,7 @@ class AuthTests(unittest.TestCase):
     def test_only_manual_and_local_return_switch_and_no_raw_dump(self):
         senders={k[:2] for k,c in b.defs.items() if any(
             op[0]=='call' and op[2][:2]==(b.D,'switchHost') for op in c.ops)}
-        self.assertEqual(senders,{(b.A,'manual'),(b.PSTATE,'returnMouse')})
+        self.assertEqual(senders,{(b.A,'manual'),(b.PSTATE,'returnDevices')})
         for key,method in b.defs.items():
             if key[0]==b.D and key[1]=='received':
                 self.assertFalse(any(o[0]=='call' and o[2][:2]==(b.ARR,'toString') for o in method.ops))

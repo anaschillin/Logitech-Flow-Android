@@ -64,6 +64,8 @@ x.label('fail').call('v',D,'writeFailed',V,[],[a]).ret()
 x.tries=[('try','tryend','catch')]
 
 x=m(D,'writeFailed',V,[],4);a=3
+x.get(1,a,f['hold']).zero('eq',1,'disconnect').const(0,0).put(0,a,f['requested'])
+x.msg(a,0,'Channel request failed. Check the physical channel.').label('disconnect')
 x.call('v',D,'disconnect',V,[],[a]).string(0,'Bluetooth request failed. Wake the device and tap Reconnect.')
 x.call('v',D,'status',V,[STR],[a,0]).ret()
 
@@ -73,7 +75,32 @@ x.zero('ne',status,'fail').zero('eq',1,'end').call('v',D,'submit',V,[BYTE],[a,1]
 x.label('fail').string(2,'GATT write status: ').call('v',D,'number',V,[STR,I],[a,2,status])
 x.call('v',D,'writeFailed',V,[],[a]).ret()
 
-x=m(D,'received',V,[BYTE],9);a=7;data=8;x.length(0,data).const(1,4).cond('lt',0,1,'end').const(1,0).aget(2,data,1).mask(2,2,255).const(1,1).aget(3,data,1).mask(3,3,255).mask(4,3,15).const(5,14).cond('ne',4,5,'non_auth').call('v',D,'authReply',V,[BYTE],[a,data]).const(0,0).call('s',ARR,'fill',V,[BYTE,'B'],[data,0]).ret().label('non_auth').const(4,0x0c).cond('ne',3,4,'hostresponse').call('v',D,'identityReply',V,[BYTE],[a,data]).ret().label('hostresponse').const(4,0x0d).cond('ne',3,4,'normalhost').ret().label('normalhost').const(4,0x0b).cond('ne',3,4,'end').const(1,2).aget(4,data,1).mask(4,4,255).const(1,3).aget(5,data,1).mask(5,5,255).zero('ne',2,'host').zero('eq',4,'unsupported').put(4,a,f['feature']).string(0,'CHANGE_HOST feature index: ').call('v',D,'number',V,[STR,I],[a,0,4]).const(0,0).const(1,0x0b).call('v',D,'send',V,[I,I,I,I],[a,4,1,0,0]).ret().label('host').get(0,a,f['feature']).cond('ne',0,2,'end').zero('eq',4,'end').cond('ge',5,4,'end').put(4,a,f['hosts']).put(5,a,f['current']).string(0,'Host slots: ').call('v',D,'number',V,[STR,I],[a,0,4]).add(5,5,1).string(0,'Current channel: ').call('v',D,'number',V,[STR,I],[a,0,5]).const(0,0).put(0,a,f['ticks']).put(0,a,f['hold']).get(1,a,f['isKeys']).zero('eq',1,'mouseOnly').string(0,'Keyboard ready').call('v',D,'status',V,[STR],[a,0]).ret().label('mouseOnly').string(0,'Reading mouse identity...').call('v',D,'status',V,[STR],[a,0]).call('v',D,'readIdentity',V,[],[a]).ret().label('unsupported').string(0,'Easy-Switch is unsupported on this device.').call('v',D,'status',V,[STR],[a,0]).log(a,0).label('end').ret()
+# Accept host information only on an active subscription. A late notification
+# from just before SetCurrentHost cannot restore the old live check mark.
+x=m(D,'received',V,[BYTE],9);a=7;data=8
+x.length(0,data).const(1,4).cond('lt',0,1,'end')
+x.const(1,0).aget(2,data,1).mask(2,2,255).const(1,1).aget(3,data,1).mask(3,3,255)
+x.mask(4,3,15).const(5,14).cond('ne',4,5,'non_auth').call('v',D,'authReply',V,[BYTE],[a,data])
+x.const(0,0).call('s',ARR,'fill',V,[BYTE,'B'],[data,0]).ret()
+x.label('non_auth').const(4,0x0c).cond('ne',3,4,'normalhost').call('v',D,'identityReply',V,[BYTE],[a,data]).ret()
+x.label('normalhost').const(4,0x0b).cond('ne',3,4,'end')
+x.get(4,a,f['hold']).zero('ne',4,'end').get(4,a,f['ready']).zero('eq',4,'end')
+x.const(1,2).aget(4,data,1).mask(4,4,255).const(1,3).aget(5,data,1).mask(5,5,255)
+x.zero('ne',2,'host').zero('eq',4,'unsupported').put(4,a,f['feature'])
+x.string(0,'CHANGE_HOST feature index: ').call('v',D,'number',V,[STR,I],[a,0,4])
+x.const(0,0).const(1,0x0b).call('v',D,'send',V,[I,I,I,I],[a,4,1,0,0]).ret()
+x.label('host').get(0,a,f['feature']).cond('ne',0,2,'end')
+x.const(0,3).cond('gt',4,0,'end').zero('eq',4,'end').cond('ge',5,4,'end')
+x.put(4,a,f['hosts']).put(5,a,f['current']).add(5,5,1).put(5,a,f['lastChannel'])
+x.const(0,0).put(0,a,f['requested']).put(0,a,f['ticks'])
+x.string(0,'Host slots: ').call('v',D,'number',V,[STR,I],[a,0,4])
+x.string(0,'Current channel: ').call('v',D,'number',V,[STR,I],[a,0,5])
+x.get(1,a,f['isKeys']).zero('eq',1,'mouseOnly')
+x.string(0,'Keyboard ready').call('v',D,'status',V,[STR],[a,0]).ret()
+x.label('mouseOnly').string(0,'Reading mouse identity...').call('v',D,'status',V,[STR],[a,0])
+x.call('v',D,'readIdentity',V,[],[a]).ret()
+x.label('unsupported').string(0,'Easy-Switch is unsupported on this device.').call('v',D,'status',V,[STR],[a,0]).log(a,0)
+x.label('end').ret()
 
 x=m(C,'<init>',V,[D],2,0x10001);x.call('d',GC,'<init>',V,[],[0]).put(1,0,cf).ret()
 

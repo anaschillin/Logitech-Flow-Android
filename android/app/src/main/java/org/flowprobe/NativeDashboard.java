@@ -71,6 +71,7 @@ public final class NativeDashboard extends LinearLayout {
         this.host=activity;
         this.control=activity.getApplication() instanceof FlowControl.Port?
                 ((FlowControl.Port)activity.getApplication()).flowControl():null;
+        both=control!=null && control.both;
         this.actions=actions;
         Configuration c=getResources().getConfiguration();
         rail=c.screenWidthDp>=660 && c.screenHeightDp>=400;
@@ -249,7 +250,7 @@ public final class NativeDashboard extends LinearLayout {
         hint=stack(copy,label("",15,0xffd1e3e7,false),7);
         LinearLayout controls=stack(copy,box(true),compact?13:18);
         arm=cell(controls,button("Arm switching",0,()->{
-            if(control!=null && control.enabled)send("mouse1");
+            if(control!=null && control.enabled)send(both?"both1":"mouse1");
             else send(gate()==2?"disarm":"arm");
         }),0);
         connect=cell(controls,button("Connect Flow",0,this::connection),9);
@@ -261,7 +262,7 @@ public final class NativeDashboard extends LinearLayout {
         automatic.setTag("automatic");
         automatic.setOnClickListener(v->{
             if(control!=null)control.setEnabled(automatic.isChecked());
-            paintFlow();
+            paintState();
         });
         otherApps=fit(options,button("Other apps",0,this::otherApps),8);
         otherApps.setTag("overlay");
@@ -287,7 +288,7 @@ public final class NativeDashboard extends LinearLayout {
         boolean allowed=Settings.canDrawOverlays(host);
         new MaterialAlertDialogBuilder(host).setTitle("Return from other apps?")
             .setMessage("Flow Probe shows a thin green strip in the middle of the shared edge. "+
-                "Hover there for half a second to send the mouse to PC 1. The strip takes up 6 dp and can intercept touches there. "+
+                "Hover there for half a second to send "+(both?"both devices":"the mouse")+" to PC 1. The strip takes up 6 dp and can intercept touches there. "+
                 (allowed?"This lasts until you turn it off or disconnect.":
                 "Allow display over other apps for Flow Probe, then come back and tap Other apps again."))
             .setNegativeButton("Cancel",null)
@@ -322,6 +323,7 @@ public final class NativeDashboard extends LinearLayout {
         boolean report=rows.length>4&&rows[2].startsWith("Edge=");
         boolean confirmed=activeSession&&report&&rows[0].equals("PC layout includes this tablet");
         boolean ready=n("verified")==1&&n("mouse")==3&&n("mouseReady")==1;
+        boolean pairedReady=ready && (!both || (n("keys")==3 && n("keysReady")==1));
         String heading="Connect your mouse",help="Wake the mouse on channel 3 and tap Connect on its card.";
         String status="FLOW OFFLINE";
         if(n("stopping")!=0){heading="Disconnecting";help="Closing this session.";}
@@ -332,11 +334,12 @@ public final class NativeDashboard extends LinearLayout {
             help=confirmed?rows[1]:rows[0];
             if(auto && g==1){
                 int side=control.route.get();
-                heading=ready?"Mouse on tablet":"Auto switch on";
+                heading=ready?(both&&pairedReady?"Both on tablet":"Mouse on tablet"):"Auto switch on";
                 String modifier=(side&8)==0?"":"Hold Ctrl and ";
-                if(ready && side==0)help="For edge return, place PC 1 directly beside the tablet in a horizontal or vertical layout.";
+                if(ready && !pairedReady)help="Waiting for the keyboard. Wake it or press Easy-Switch 3. Turn off Switch both to return just the mouse.";
+                else if(ready && side==0)help="For edge return, place PC 1 directly beside the tablet in a horizontal or vertical layout.";
                 else if(ready)help=modifier+(modifier.isEmpty()?"Hover":"hover")+" at the middle of the "+ReturnEdge.name(side)+
-                    " edge "+(strip?"on the green strip":"in Flow Probe")+" for half a second to return the mouse to PC 1.";
+                    " edge "+(strip?"on the green strip":"in Flow Probe")+" for half a second to return "+(both?"both devices":"the mouse")+" to PC 1.";
                 else help=(report&&rows[4].startsWith("Hold Ctrl")?"Hold Ctrl and cross":"Cross")+
                     " the shared edge on PC 1. Bluetooth reconnects when the mouse returns.";
             }else if(g==1){
@@ -360,14 +363,15 @@ public final class NativeDashboard extends LinearLayout {
                 help=auto?"Keep the mouse awake on channel 3.":"Move the MX Master 4 over this app to confirm arrival.";
             }else if(rows[0].startsWith("Listening")){
                 heading="Listening for PC";
-                help="Switch the mouse to channel 1 and open Flow in Options+.";
+                help="Switch "+(both?"both devices":"the mouse")+" to channel 1 and open Flow in Options+.";
             }
         }else if(busy()){
             heading=n("mode")==1?"Listening only":"Checking samples";
             help="Arming is unavailable during a read-only check.";
         }else if(ready){
             heading="Connect to "+profile[2];
-            help="Start Flow here. Once listening, switch the mouse to channel 1 and open Flow in Options+.";
+            help=both&&!pairedReady?"Connect the keyboard on channel 3 before starting Flow to link both devices.":
+                "Start Flow here. Once listening, switch "+(both?"both devices":"the mouse")+" to channel 1 and open Flow in Options+.";
         }else if(str("status").startsWith("Away"))help="Return the mouse to channel 3 with Easy-Switch, then reconnect.";
         else if(!str("status").isEmpty())help=str("status");
         if(!busy()&&rows[0].matches("^(Interrupted|Connection paused|Search expired|Unable to).*"))help=rows[0];
@@ -379,7 +383,7 @@ public final class NativeDashboard extends LinearLayout {
         otherApps.setVisibility(auto?VISIBLE:GONE);
         otherApps.setText(strip?"Hide strip":"Other apps");
         tint(otherApps,strip?MINT:0x10ffffff,strip?NAVY:WHITE,strip?0:0x66ffffff);
-        boolean canArm=auto?ready&&g==1:g==1||g==2;
+        boolean canArm=auto?pairedReady&&g==1:g==1||g==2;
         arm.setEnabled(canArm);
         tint(arm,g==2?0xffffdb94:canArm?MINT:0x18ffffff,canArm?NAVY:STEEL,canArm?0:0x50ffffff);
         removeCallbacks(tick);
@@ -393,7 +397,7 @@ public final class NativeDashboard extends LinearLayout {
             }
             countdown();
         }else{
-            deadline=0;lastTimer="";arm.setText(auto?"Mouse to PC 1":"Arm switching");
+            deadline=0;lastTimer="";arm.setText(auto?(both?"Both to PC 1":"Mouse to PC 1"):"Arm switching");
         }
         connect.setText(busy()?(n("mode")==2?"Disconnect":"Stop check"):n("remembered")>0?"Reconnect Flow":"Connect Flow");
         boolean start=!busy()&&ready;
@@ -451,7 +455,12 @@ public final class NativeDashboard extends LinearLayout {
         linked=fit(heading,new MaterialSwitch(host),6);
         linked.setText("Switch both");linked.setTextColor(ink);linked.setTextSize(14);
         linked.setSwitchPadding(dp(10));linked.setMinHeight(dp(48));linked.setChecked(both);
-        linked.setOnCheckedChangeListener((v,checked)->{both=checked;paintDevices();});
+        linked.setTag("linked");
+        linked.setOnCheckedChangeListener((v,checked)->{
+            both=checked;
+            if(control!=null)control.setBoth(checked);
+            paintState();
+        });
         LinearLayout cards=stack(page,box(wide),compact?5:9);
         devices[0]=new DeviceCard(cards,false);
         devices[1]=new DeviceCard(cards,true);
@@ -459,7 +468,7 @@ public final class NativeDashboard extends LinearLayout {
     }
     private final class DeviceCard {
         final String role;
-        final TextView name,status;
+        final TextView name,status,history;
         final MaterialButton reconnect;
         final MaterialButton[] channels=new MaterialButton[3];
         DeviceCard(LinearLayout parent,boolean keyboard){
@@ -473,6 +482,9 @@ public final class NativeDashboard extends LinearLayout {
             LinearLayout caption=cell(heading,box(false),12);
             name=stack(caption,label("",compact?17:19,ink,true),0);
             status=stack(caption,label("",14,muted,false),5);
+            status.setTag(role+"Status");
+            history=stack(caption,label("",13,muted,false),3);
+            history.setTag(role+"History");
             reconnect=fit(heading,button("",R.drawable.ic_bluetooth,()->send(role)),7);
             LinearLayout row=stack(main,box(true),compact?11:17);
             row.setBaselineAligned(false);
@@ -489,15 +501,24 @@ public final class NativeDashboard extends LinearLayout {
         void paint(){
             boolean keys=role.equals("keys"),ready=n(role+"Ready")==1;
             int current=n(role);
+            int last=n(keys?"keysLast":"mouseLast");
+            int requested=n(keys?"keysRequested":"mouseRequested");
             name.setText(profile[keys?6:5]);
-            status.setText(current>0?(ready?"Connected":"Checking")+" · Channel "+current:str(keys?"keyboardStatus":"status"));
+            String message=str(keys?"keyboardStatus":"status");
+            boolean away=message.startsWith("Away")||message.startsWith("Switch requested");
+            status.setText(current>0?(ready?"Live":"Checking")+" · Channel "+current:
+                away||message.isEmpty()?"Away · Channel unknown":message);
             status.setTextColor(current>0?accent:muted);
-            String verb=current>0?"Reconnect":"Connect";
+            String detail=last>0?"Last seen on "+last:"";
+            if(requested>0)detail="Requested "+requested+(detail.isEmpty()?"":" · "+detail);
+            history.setText(detail);
+            history.setVisibility(current==0&&!detail.isEmpty()?VISIBLE:GONE);
+            String verb=current>0?"Refresh":"Connect";
             reconnect.setText(compact||getResources().getConfiguration().screenWidthDp<1080&&wide?"":verb);
             reconnect.setIconResource(current>0?R.drawable.ic_refresh:R.drawable.ic_bluetooth);
             reconnect.setIconPadding(reconnect.length()==0?0:dp(5));
             reconnect.setContentDescription(verb+(keys?" keyboard":" mouse"));
-            enable(reconnect,n("authBusy")==0);
+            enable(reconnect,n("authBusy")==0 && (current==0 || ready));
             for(int i=0;i<3;i++){
                 MaterialButton key=channels[i];
                 boolean here=current==i+1;
@@ -515,11 +536,25 @@ public final class NativeDashboard extends LinearLayout {
     }
     private void paintDevices(){
         for(DeviceCard card:devices)card.paint();
-        how.setText(control!=null && control.enabled?"Edge return switches the mouse only. Switch both applies to the channel buttons.":
-            both&&(n("keysReady")==0||n("mouseReady")==0)?"Connect both devices on the tablet to switch them together.":
-            both?"Either card switches both devices. Use their Easy-Switch buttons to return.":
-            n("mode")==2&&n("discoveryRunning")!=0?"Bluetooth reconnects on channel 3. Moving the mouse away keeps Flow running.":
-            "After switching away, press the device’s Easy-Switch button to return to the tablet.");
+        String report=str("snapshot");
+        boolean active=n("mode")==2 && n("discoveryRunning")!=0;
+        String text;
+        if(both && active && report.contains("Keyboard mapping conflict"))
+            text="The keyboard channels conflict in Options+. Check Keyboard Link on PC 1.";
+        else if(both && active && report.contains("Keyboard link off"))
+            text="Enable Keyboard Link in Options+ on PC 1 so the keyboard can follow the mouse to the tablet.";
+        else if(both && active && report.contains("Keyboard 3 mapped"))
+            text="PC 1 lists keyboard channel 3 for this tablet. Switch both applies to the buttons and the return edge.";
+        else if(both && active && report.contains("Keyboard 3 requested"))
+            text="Asked PC 1 to use keyboard channel 3. Waiting for Windows to confirm the mapping.";
+        else if(both && active && report.contains("Keyboard unmapped"))
+            text="PC 1 has no keyboard channel for this tablet. Reconnect Flow with both devices on channel 3.";
+        else if(both)
+            text="Connect both devices on channel 3. Switch both applies to the buttons and the return edge.";
+        else if(active)
+            text="The return edge moves the mouse only. Windows controls Keyboard Link on the way here.";
+        else text="Use Refresh to read the current channel. Press the device’s Easy-Switch 3 button to return to the tablet.";
+        how.setText(text);
     }
 
     private void buildSession(){
@@ -690,7 +725,7 @@ public final class NativeDashboard extends LinearLayout {
             saveHint.setText(send("save",config.append(draftTheme).toString()));
         }),10);
         tint(save,accent,contrast,0);
-        stack(page,label("Flow Probe 0.18 · Independent Android test build",13,muted,false),14);
+        stack(page,label("Flow Probe 0.19 · Independent Android test build",13,muted,false),14);
     }
     private void paintSettings(){
         boolean pinned=n("remembered")!=0;

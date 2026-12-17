@@ -12,9 +12,21 @@ x.get(0,a,pf['session']).zero('eq',0,'no').get(1,0,f['flowIdentity']).zero('eq',
 x.get(1,0,f['current']).const(2,2).cond('ne',1,2,'no').const(2,0)
 x.invoke(D,'canSwitch',Z,[I],[0,2],dest=1).ret(1).label('no').const(0,0).ret(0)
 
+# Only a fresh channel read on the selected keyboard allows a local write.
+# The last confirmed channel survives its expected disconnect for the layout
+# offer. It cannot authorise a Bluetooth write or a live check mark.
+x=m(PSTATE,'keyboardReady',Z,[],6);a=5
+x.get(0,a,pf['keyboard']).zero('eq',0,'no').get(1,0,f['isKeys']).zero('eq',1,'no')
+x.invoke(D,'channel',I,[],[0],dest=1).const(2,3).cond('ne',1,2,'no').const(2,0)
+x.invoke(D,'canSwitch',Z,[I],[0,2],dest=1).ret(1).label('no').const(0,0).ret(0)
+
+x=m(PSTATE,'keyboardLast',I,[],4);a=3
+x.get(0,a,pf['keyboard']).zero('eq',0,'no').get(1,0,f['isKeys']).zero('eq',1,'no')
+x.get(1,0,f['lastChannel']).ret(1).label('no').const(0,0).ret(0)
+
 # Called only at the end of a matching local hover. No destination is accepted
 # from the network, notification, overlay or preferences. Wire index 0 = PC 1.
-x=m(PSTATE,'returnMouse',Z,[I],8);a=6;expected=7
+x=m(PSTATE,'returnDevices',Z,[I],8);a=6;expected=7
 x.zero('eq',expected,'no').get(0,a,pf['mode']).const(1,2).cond('ne',0,1,'no')
 x.get(0,a,pf['discoveryRunning']).zero('eq',0,'no').get(0,a,pf['authBusy']).zero('ne',0,'no')
 x.get(0,a,pf['stop']).zero('eq',0,'no').invoke(ATOMIC,'get',Z,[],[0],dest=1).zero('ne',1,'no')
@@ -23,6 +35,10 @@ x.get(0,a,pf['control']).get(1,0,F(CONTROL,'automatic',ATOMIC))
 x.invoke(ATOMIC,'get',Z,[],[1],dest=2).zero('eq',2,'no')
 x.get(1,0,F(CONTROL,'route',GATE)).invoke(GATE,'get',I,[],[1],dest=2).cond('ne',2,expected,'no')
 x.get(1,a,pf['handoff']).invoke(GATE,'get',I,[],[1],dest=2).const(3,6).cond('ne',2,3,'no')
+x.get(2,0,F(CONTROL,'both',Z)).zero('eq',2,'mouse')
+x.invoke(PSTATE,'keyboardReady',Z,[],[a],dest=2).zero('eq',2,'no')
+x.get(0,a,pf['keyboard']).const(1,0).invoke(D,'switchHost',Z,[I],[0,1],dest=2).zero('eq',2,'no')
+x.label('mouse')
 x.get(0,a,pf['session']).const(1,0).invoke(D,'switchHost',Z,[I],[0,1],dest=2).ret(2)
 x.label('no').const(0,0).ret(0)
 

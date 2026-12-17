@@ -86,7 +86,7 @@ x.invoke(ACT,'getApplication',APP,[],[a],dest=9).cast(9,PSTATE).put(9,a,af['stat
 x.new(0,PANEL).call('d',PANEL,'<init>',V,[ACT,ACTIONS],[0,a,a]).put(0,a,af['panel'])
 x.call('v',ACT,'setContentView',V,[VIEW],[a,0]).call('v',A,'refresh',V,[],[a])
 x.get(0,9,pf['session']).zero('ne',0,'end').get(0,9,pf['discoveryRunning']).zero('ne',0,'end')
-x.const(0,0).call('v',A,'find',V,[I],[a,0]).label('end').ret()
+x.const(0,2).call('v',A,'find',V,[I],[a,0]).label('end').ret()
 
 # Foregrounding is also the safe point to reattach Bluetooth handles that
 # were invalidated while the mouse was manually moved to another channel.
@@ -130,6 +130,9 @@ for device,field in [('mouse','session'),('keys','keyboard')]:
  push(device+'Ready')
  x.const(4,0).zero('eq',6,device+'Slots').get(4,6,f['hosts']).label(device+'Slots')
  push(device+'Slots')
+ for key,source in (('Last','lastChannel'),('Requested','requested')):
+  x.const(4,0).zero('eq',6,device+key).get(4,6,f[source]).label(device+key)
+  push(device+key)
  if device=='mouse':
   x.const(4,0).zero('eq',6,'validated').get(7,6,f['flowIdentity']).zero('eq',7,'validated')
   x.get(7,6,f['hold']).zero('ne',7,'validated').const(4,1).label('validated')

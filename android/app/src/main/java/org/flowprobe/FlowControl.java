@@ -18,13 +18,18 @@ public final class FlowControl {
         void releaseWaiting();
         void note(String value);
         boolean mouseReady();
-        boolean returnMouse(int expectedRoute);
+        boolean keyboardReady();
+        int keyboardLast();
+        boolean returnDevices(int expectedRoute);
     }
     final Port port;
     final Application app;
     final AtomicInteger gate;
     public final AtomicInteger route=new AtomicInteger();
     public final AtomicBoolean automatic=new AtomicBoolean();
+    // The network worker sees only this opt-in, never the Bluetooth objects.
+    public final AtomicBoolean offerKeyboard=new AtomicBoolean();
+    public boolean both;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final ReturnEdge edge;
     private FlowService service;
@@ -57,7 +62,20 @@ public final class FlowControl {
         this.app=app;
         this.port=(Port)app;
         this.gate=gate;
+        both=app.getSharedPreferences("tablet",Context.MODE_PRIVATE).getBoolean("switchBoth",false);
         edge=new ReturnEdge(this);
+    }
+    void setBoth(boolean on){
+        if(both==on)return;
+        edge.hide();
+        both=on;
+        app.getSharedPreferences("tablet",Context.MODE_PRIVATE).edit().putBoolean("switchBoth",on).apply();
+        offerKeyboard.set(on && port.keyboardLast()==3);
+        port.note(on?"Switch both on · Keyboard first on return":"Switch both off · Mouse only on return");
+        update();
+    }
+    private boolean devicesReady(){
+        return port.mouseReady() && (!both || port.keyboardReady());
     }
     public boolean isActive(){return active;}
     boolean permitted(){
@@ -100,6 +118,8 @@ public final class FlowControl {
         if(active)disconnect();
     }
     public void sync(int reading,int working){
+        // Retain proof of the tablet pairing when the keyboard moves to the PC.
+        offerKeyboard.set(both && port.keyboardLast()==3);
         if(!active)return;
         running=working!=0;
         if(!running && reading==0)end();
@@ -149,7 +169,7 @@ public final class FlowControl {
         boolean awake=unlocked();
         automatic.set(enabled && running && awake);
         int side=route.get();
-        boolean now=running && port.mouseReady();
+        boolean now=running && devicesReady();
         if(side!=lastRoute || now!=ready){
             edge.hide();
             lastRoute=side;
@@ -157,30 +177,32 @@ public final class FlowControl {
             readyAt=SystemClock.uptimeMillis();
         }
         // Distinguish a fresh HID++ identity check from in-app movement.
-        if(ready && gate.get()==3 && automatic.get())gate.compareAndSet(3,7);
+        if(port.mouseReady() && gate.get()==3 && automatic.get())gate.compareAndSet(3,7);
         if(across && !Settings.canDrawOverlays(app))across=false;
         if(across && ready && side!=0 && automatic.get() && gate.get()==1)edge.show(side);
         else edge.hideOverlay();
         if(service!=null)service.describe(gate.get()==0?"Waiting for the PC layout":
                 !enabled?"Connected · Manual switching":
                 !awake?"Connected · Switching paused while locked":
-                ready?"Connected · Mouse on tablet":"Connected · Waiting for mouse on channel 3");
+                ready?(both?"Connected · Both on tablet":"Connected · Mouse on tablet"):
+                both && port.mouseReady()?"Waiting for keyboard on channel 3":"Connected · Waiting for mouse on channel 3");
     }
     boolean canReturn(int side){
         return active && running && automatic.get() && unlocked() && permitted()
-                && gate.get()==1 && side!=0 && route.get()==side && ready && port.mouseReady()
+                && gate.get()==1 && side!=0 && route.get()==side && ready && devicesReady()
                 && SystemClock.uptimeMillis()-readyAt>=1200;
     }
     void requestReturn(int side){
         if(!canReturn(side) || !gate.compareAndSet(1,6))return;
         boolean accepted;
         try{
-            accepted=port.returnMouse(side);
+            accepted=port.returnDevices(side);
         }finally{
             gate.compareAndSet(6,1);
         }
-        port.note(accepted?"Return edge · Mouse switch requested to PC 1":
-                "Return edge · Mouse unavailable or layout changed");
+        port.note(accepted?(both?"Return edge · Keyboard and mouse requested on PC 1":
+                "Return edge · Mouse switch requested to PC 1"):
+                "Return edge · Request failed or layout changed. Check each device.");
         update();
     }
     ReturnEdge edge(){return edge;}
